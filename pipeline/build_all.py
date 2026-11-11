@@ -16,6 +16,8 @@ data files are generated along the way. Steps, in order:
                         the state flood plan, city drainage, Overture bridges,
                         the Hidalgo drainage district's layers, NWS flood
                         reports, FEMA insurance claims by census tract)
+  5. Hidalgo susceptibility v1, rebuilt from its frozen TWDB-anchored inputs
+                        after ordinary layers replace their shared tables
 
 Then the database is compacted, so space freed by rows a step dropped is given
 back instead of left inside the file.
@@ -38,6 +40,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from paths import DATABASE, REPO_ROOT
+from publish_hidalgo_susceptibility import publish_hidalgo_susceptibility
 
 STEPS = [
     ("flood events, reports and weather", "pipeline/build_events.py"),
@@ -54,11 +57,24 @@ def record_build_date(database: Path, when: str) -> None:
         connection.execute("INSERT OR REPLACE INTO build_info VALUES ('built_at', ?)", (when,))
 
 
+def rebuild_modeled_outputs(database: Path) -> None:
+    """Restore deterministic modeled layers after the ordinary layer rebuild.
+
+    ``build_layers`` intentionally replaces the shared layer, tile, and source
+    tables wholesale. Modeled layers use those same public contracts, so their
+    deterministic publisher is part of the canonical rebuild rather than an
+    optional post-build operation.
+    """
+    publish_hidalgo_susceptibility(database)
+
+
 def main() -> None:
     for number, (title, script) in enumerate(STEPS, start=1):
         # Flushed so each heading lands above its step's own output.
         print(f"\n== {number}/{len(STEPS)} {title} ==\n$ python {script}", flush=True)
         subprocess.run([sys.executable, script], check=True, cwd=REPO_ROOT)
+    print(f"\n== {len(STEPS) + 1}/{len(STEPS) + 1} Hidalgo modeled susceptibility ==", flush=True)
+    rebuild_modeled_outputs(DATABASE)
     record_build_date(DATABASE, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
     before = DATABASE.stat().st_size
     with closing(sqlite3.connect(DATABASE)) as connection:

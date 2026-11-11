@@ -1,10 +1,13 @@
 """Pipeline: ordinary map-layer publication remains compatible with modeled runs."""
 
 import sqlite3
+import subprocess
 
+import build_all
 import build_layers
 from database import MapLayer, open_database, record_sources, replace_table
 from fixture_db import _layer
+from publish_hidalgo_susceptibility import LAYER_ID, publish_hidalgo_susceptibility
 
 
 def test_ordinary_layer_build_replaces_layers_tiles_and_layer_sources(tmp_path, monkeypatch):
@@ -37,3 +40,32 @@ def test_ordinary_layer_build_replaces_layers_tiles_and_layer_sources(tmp_path, 
             ("layer:fema-nfhl", 1),
             ("unrelated-source", 1),
         ]
+
+
+def test_standard_rebuild_restores_modeled_susceptibility_after_ordinary_layer_reset(tmp_path, monkeypatch):
+    """The canonical rebuild keeps model-run audit and public layer artifacts together."""
+    database = tmp_path / "rebuild.sqlite3"
+    candidate = publish_hidalgo_susceptibility(database)
+    monkeypatch.setattr(build_all, "DATABASE", database)
+    monkeypatch.setattr(
+        build_layers,
+        "BUILDERS",
+        {"fema-nfhl": lambda: MapLayer('{"type":"FeatureCollection","features":[{"type":"Feature"}]}', 1)},
+    )
+
+    def run_step(command, **_):
+        if command[-1] == "pipeline/build_layers.py":
+            build_layers.main(database)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(build_all.subprocess, "run", run_step)
+
+    build_all.main()
+
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("select id from layers where id = ?", (LAYER_ID,)).fetchall() == [(LAYER_ID,)]
+        assert connection.execute("select id from data_sources where id = ?", (f"layer:{LAYER_ID}",)).fetchall() == [
+            (f"layer:{LAYER_ID}",)
+        ]
+        assert connection.execute("select run_id from model_runs").fetchall() == [(candidate.audit.run_id,)]
+        assert connection.execute("select count(*) from layer_tiles where layer_id = ?", (LAYER_ID,)).fetchone() == (0,)
