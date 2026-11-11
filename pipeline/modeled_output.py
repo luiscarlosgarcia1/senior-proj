@@ -134,8 +134,22 @@ def publish_modeled_output(connection: sqlite3.Connection, publication: ModeledL
         "status": "published", "layer_id": layer["id"], "source_id": source["id"],
         "tile_count": len(tiles),
     }
+    audit_values = (
+        audit.run_id, audit.fingerprint, audit.model_version, audit.county,
+        _canonical_json(audit.inputs), _canonical_json(audit.parameters),
+        _canonical_json(audit.validation), _canonical_json(outcome),
+    )
     connection.execute("SAVEPOINT publish_modeled_output")
     try:
+        existing_audits = connection.execute(
+            "SELECT run_id, fingerprint, model_version, county, inputs_json, parameters_json, "
+            "validation_json, outcome_json FROM model_runs WHERE run_id = ? OR fingerprint = ?",
+            (audit.run_id, audit.fingerprint),
+        ).fetchall()
+        if existing_audits and (
+            len(existing_audits) != 1 or tuple(existing_audits[0]) != audit_values
+        ):
+            raise PublicationError("existing model run does not match this immutable audit")
         connection.execute("DELETE FROM layer_tiles WHERE layer_id = ?", (layer["id"],))
         connection.execute("DELETE FROM layers WHERE id = ?", (layer["id"],))
         connection.execute(
@@ -149,13 +163,12 @@ def publish_modeled_output(connection: sqlite3.Connection, publication: ModeledL
             )
         connection.execute("INSERT OR REPLACE INTO data_sources (id, publisher, dataset, url, retrieved_at, record_count, notes) "
                            "VALUES (:id, :publisher, :dataset, :url, :retrieved_at, :record_count, :notes)", source)
-        connection.execute(
-            "INSERT INTO model_runs (run_id, fingerprint, model_version, county, inputs_json, parameters_json, validation_json, outcome_json) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (audit.run_id, audit.fingerprint, audit.model_version, audit.county,
-             _canonical_json(audit.inputs), _canonical_json(audit.parameters),
-             _canonical_json(audit.validation), _canonical_json(outcome)),
-        )
+        if not existing_audits:
+            connection.execute(
+                "INSERT INTO model_runs (run_id, fingerprint, model_version, county, inputs_json, parameters_json, validation_json, outcome_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                audit_values,
+            )
     except BaseException:
         connection.execute("ROLLBACK TO SAVEPOINT publish_modeled_output")
         connection.execute("RELEASE SAVEPOINT publish_modeled_output")
