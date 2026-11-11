@@ -21,6 +21,12 @@ from shapely.ops import unary_union
 
 from modeled_output import ModelRunAudit
 from paths import seed_file
+from susceptibility_evidence import (
+    LEARNED_COMPONENT_EVALUATION_REQUIREMENT,
+    SUPERVISED_UPGRADE_PREREQUISITES,
+    UPGRADE_GUARDRAILS,
+    evidence_boundaries,
+)
 
 
 HIDALGO = "hidalgo"
@@ -31,11 +37,6 @@ SOURCE_CONTRACT_KEY = "wayfinder_source_contract"
 BOUNDARY_SOURCE = "hidalgo-county-boundary"
 TWDB_ONE_PERCENT_SOURCE = "twdb-hidalgo-1in100"
 TWDB_POINT_TWO_PERCENT_SOURCE = "twdb-hidalgo-1in500"
-UPGRADE_GUARDRAILS = (
-    "Do not train v1 from contextual, historic, report, or FIRM evidence.",
-    "A future learned model needs authoritative terrain, flow, land-cover, asset, and holdout inputs.",
-    "Any learned-component evaluation must report spatially blocked and event-held-out results.",
-)
 
 
 @dataclass(frozen=True)
@@ -320,17 +321,25 @@ def build_hidalgo_susceptibility_candidate(
         }
         for label, relative_class, geometry in classes
     ]
+    contextual_records = dict(contextual_evidence or {})
+    evidence_boundary_records = evidence_boundaries(contextual_records)
     validation = {
         "passed": True,
         "checks": ("frozen_inputs", "verified_source_provenance", "valid_polygonal_geometry", "hidalgo_clipping", "nested_extents", "county_coverage"),
         "classification_evidence": "TWDB modeled extents only",
-        "contextual_evidence": dict(contextual_evidence or {}),
+        "evidence_boundaries": evidence_boundary_records,
         "upgrade_guardrails": UPGRADE_GUARDRAILS,
+        "supervised_upgrade_prerequisites": SUPERVISED_UPGRADE_PREREQUISITES,
+        "learned_component_evaluation": LEARNED_COMPONENT_EVALUATION_REQUIREMENT,
     }
     audit = ModelRunAudit.create(
         model_version=MODEL_VERSION,
         county=HIDALGO,
-        inputs={**_classification_inputs(inputs), "contextual_evidence": dict(contextual_evidence or {})},
+        inputs={
+            **_classification_inputs(inputs),
+            "contextual_evidence": contextual_records,
+            "evidence_boundaries": evidence_boundary_records,
+        },
         parameters={
             "high": "inside 1% annual-chance extent",
             "moderate": "inside 0.2% annual-chance extent and outside 1% extent",

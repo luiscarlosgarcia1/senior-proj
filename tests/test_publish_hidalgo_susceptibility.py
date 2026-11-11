@@ -35,6 +35,52 @@ def test_publish_persists_standard_layer_source_and_successful_run(tmp_path):
     assert json.loads(run[1])["layer_id"] == LAYER_ID
 
 
+def test_published_run_preserves_evidence_boundaries_and_upgrade_guardrails(tmp_path):
+    database = tmp_path / "susceptibility.sqlite3"
+    candidate = build_hidalgo_susceptibility_candidate(
+        frozen_hidalgo_inputs(),
+        contextual_evidence={
+            "drainage": ["drainage inventory"],
+            "infrastructure": ["asset inventory"],
+            "historic_firm": ["1981 FIRM"],
+            "historical_flood": ["2018 community flood account"],
+            "mapped_events": ["2018 event map"],
+            "reports": ["flood report"],
+        },
+    )
+    publish_hidalgo_susceptibility(database, candidate)
+
+    with open_database(database) as connection:
+        inputs_json, validation_json = connection.execute(
+            "select inputs_json, validation_json from model_runs where run_id = ?",
+            (candidate.audit.run_id,),
+        ).fetchone()
+
+    boundaries = json.loads(inputs_json)["evidence_boundaries"]
+    validation = json.loads(validation_json)
+    assert boundaries["twdb_classification_inputs"]["role"] == "classification input"
+    assert boundaries["contextual_drainage"]["role"] == "audit context only"
+    assert boundaries["contextual_infrastructure"]["role"] == "audit context only"
+    assert boundaries["reports"]["role"] == "audit context only"
+    assert boundaries["historic_firm"]["role"] == "historic-concordance diagnostic only"
+    assert boundaries["contextual_historical_flood"]["role"] == "audit context only"
+    assert boundaries["mapped_events"]["role"] == "historical-agreement diagnostic only"
+    assert boundaries["contextual_historical_flood"]["records"] == ["2018 community flood account"]
+    assert boundaries["mapped_events"]["records"] == ["2018 event map"]
+    assert "predictive training truth" in boundaries["historic_firm"]["prohibited_use"]
+    assert "predictive accuracy" in boundaries["mapped_events"]["prohibited_use"]
+    assert validation["supervised_upgrade_prerequisites"] == [
+        "authoritative terrain and flow inputs",
+        "current land-cover or imperviousness inputs",
+        "relevant authoritative asset data",
+        "documented input semantics and licensing",
+        "independent spatially explicit holdouts",
+    ]
+    assert validation["learned_component_evaluation"] == (
+        "Report spatially blocked and event-held-out results."
+    )
+
+
 def test_republishing_the_same_deterministic_candidate_is_idempotent(tmp_path):
     database = tmp_path / "susceptibility.sqlite3"
     first = publish_hidalgo_susceptibility(database)

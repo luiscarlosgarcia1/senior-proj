@@ -193,3 +193,46 @@ def test_contextual_evidence_is_audit_only_and_cannot_change_classes():
     )
     assert with_context.geojson == without_context.geojson
     assert with_context.audit.inputs["contextual_evidence"]["historic_firm"] == "1981"
+
+
+def test_audit_distinguishes_classification_context_and_historic_diagnostics():
+    candidate = build_hidalgo_susceptibility_candidate(
+        _inputs(),
+        contextual_evidence={
+            "drainage": ["county drainage inventory"],
+            "infrastructure": ["pump station inventory"],
+            "historic_firm": ["1981 FIRM"],
+            "historical_flood": ["2018 community flood account"],
+            "mapped_events": ["2018 mapped flood extent"],
+            "reports": ["community flood report"],
+        },
+    )
+
+    boundaries = candidate.audit.inputs["evidence_boundaries"]
+    assert boundaries["twdb_classification_inputs"]["role"] == "classification input"
+    assert boundaries["contextual_drainage"]["role"] == "audit context only"
+    assert boundaries["contextual_infrastructure"]["role"] == "audit context only"
+    assert boundaries["reports"]["role"] == "audit context only"
+    assert boundaries["historic_firm"]["role"] == "historic-concordance diagnostic only"
+    assert boundaries["contextual_historical_flood"]["role"] == "audit context only"
+    assert boundaries["mapped_events"]["role"] == "historical-agreement diagnostic only"
+    assert boundaries["contextual_historical_flood"]["records"] == ["2018 community flood account"]
+    assert boundaries["mapped_events"]["records"] == ["2018 mapped flood extent"]
+    assert "predictive training truth" in boundaries["historic_firm"]["prohibited_use"]
+    assert "predictive accuracy" in boundaries["mapped_events"]["prohibited_use"]
+
+
+def test_audit_records_the_required_supervised_upgrade_guardrails():
+    candidate = build_hidalgo_susceptibility_candidate(_inputs())
+    prerequisites = candidate.audit.validation["supervised_upgrade_prerequisites"]
+
+    assert prerequisites == (
+        "authoritative terrain and flow inputs",
+        "current land-cover or imperviousness inputs",
+        "relevant authoritative asset data",
+        "documented input semantics and licensing",
+        "independent spatially explicit holdouts",
+    )
+    assert candidate.audit.validation["learned_component_evaluation"] == (
+        "Report spatially blocked and event-held-out results."
+    )
