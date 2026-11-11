@@ -24,10 +24,11 @@ def test_group_checkbox_toggles_all_and_shows_indeterminate(map_page):
     group.check()
     expect(_row(page, "fema-nfhl")).to_be_checked()
     expect(_row(page, "twdb")).to_be_checked()
+    expect(_row(page, "hidalgo-susceptibility-v1")).to_be_checked()
 
     _row(page, "fema-nfhl").uncheck()
     assert group.evaluate("el => el.indeterminate") is True
-    expect(page.locator('[data-group="hazard"] [data-tally]')).to_have_text("1/2")
+    expect(page.locator('[data-group="hazard"] [data-tally]')).to_have_text("2/3")
 
 
 def test_sub_options_appear_only_when_parent_on(map_page):
@@ -57,6 +58,37 @@ def test_tiled_layer_uses_vector_source(map_page):
 
     wait_js(page, "window.__rgvMap.getSource('src-twdb-cursory-1in100')?.type === 'vector'")
     wait_js(page, "window.__rgvMap.getSource('src-twdb-cursory-1in500')?.type === 'geojson'")
+
+
+def test_susceptibility_is_a_separate_severity_hazard_with_bounded_source_card(map_page):
+    page = map_page()
+
+    row = _row(page, "hidalgo-susceptibility-v1")
+    expect(row).not_to_be_checked()
+    row.check()
+    wait_js(page, LAYER.format("lyr-hidalgo-susceptibility-v1-fill"))
+    expect(page.locator('[data-row="hidalgo-susceptibility-v1"] [data-sub]')).to_have_count(3)
+    expect(page.locator('[data-row="hidalgo-susceptibility-v1"]')).to_contain_text("High")
+    expect(page.locator('[data-row="hidalgo-susceptibility-v1"]')).to_contain_text("Moderate")
+    expect(page.locator('[data-row="hidalgo-susceptibility-v1"]')).to_contain_text("Low")
+    high, moderate, low, uncategorized = _tokens(page, "--sev-high", "--sev-mod", "--sev-low", "--sev-unc")
+    assert page.evaluate("window.__rgvMap.getPaintProperty('lyr-hidalgo-susceptibility-v1-fill', 'fill-color')") == [
+        "match", ["get", "relative_class"],
+        "high", high, "moderate", moderate, "low", low, uncategorized,
+    ]
+
+    page.locator('[data-info="hidalgo-susceptibility-v1"]').click()
+    details = page.locator("[data-source-details]")
+    expect(details).to_contain_text("Hidalgo County only")
+    expect(details).to_contain_text("TWDB-anchored")
+    expect(details).to_contain_text("modeled flood susceptibility (non-regulatory)")
+    expect(details).to_contain_text("susceptibility-v1; run fixture-susceptibility-v1")
+    expect(details).to_contain_text("property-level flood determination")
+    expect(details).to_contain_text("flood-depth estimate")
+    expect(details).to_contain_text("annual-probability update")
+    expect(details).to_contain_text("certification")
+    expect(details).to_contain_text("routing tool")
+    expect(details).to_contain_text("insurance decision")
 
 
 def test_sub_option_turns_one_layer_off(map_page):

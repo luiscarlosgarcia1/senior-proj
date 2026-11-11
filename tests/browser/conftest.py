@@ -18,7 +18,7 @@ import pytest
 import uvicorn
 from browser_support import wait_js
 from database import open_database, replace_table
-from fixture_db import LAYERS, _layer, build_fixture_database
+from fixture_db import LAYERS, SUSCEPTIBILITY_GEOJSON, _layer, build_fixture_database
 
 pytest.importorskip("pyogrio", reason="tiles need the pipeline dependency group")
 
@@ -88,6 +88,7 @@ def browser_layers() -> list[dict]:
     by_id["county-boundaries"]["geojson_gzip"] = gzip.compress(COUNTIES.encode())
     by_id["fema-nfhl"]["geojson_gzip"] = gzip.compress(HAZARD.encode())
     by_id["twdb-cursory-1in100"]["geojson_gzip"] = gzip.compress(TWDB_SQUARE.encode())
+    by_id["hidalgo-susceptibility-v1"]["geojson_gzip"] = gzip.compress(SUSCEPTIBILITY_GEOJSON.encode())
     by_id["hcdd1-flood-photos"]["geojson_gzip"] = gzip.compress(HIDALGO_PHOTOS.encode())
     extra = [
         _layer("fema-flood-photos", FEMA_PHOTOS, position=7, layer_group="evidence", feature_count=1,

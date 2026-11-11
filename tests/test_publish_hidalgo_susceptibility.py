@@ -18,7 +18,7 @@ def test_publish_persists_standard_layer_source_and_successful_run(tmp_path):
     candidate = publish_hidalgo_susceptibility(database)
 
     with open_database(database) as connection:
-        layer = connection.execute("select delivery, feature_count, geojson_gzip from layers where id = ?", (LAYER_ID,)).fetchone()
+        layer = connection.execute("select delivery, feature_count, geojson_gzip, vintage from layers where id = ?", (LAYER_ID,)).fetchone()
         source = connection.execute("select publisher, notes from data_sources where id = ?", (f"layer:{LAYER_ID}",)).fetchone()
         run = connection.execute("select run_id, outcome_json from model_runs").fetchone()
 
@@ -28,6 +28,7 @@ def test_publish_persists_standard_layer_source_and_successful_run(tmp_path):
     assert all(feature["properties"]["county"] == "Hidalgo" for feature in features)
     assert all(feature["properties"]["model_run_id"] == candidate.audit.run_id for feature in features)
     assert all(feature["properties"]["model_version"] == candidate.audit.model_version for feature in features)
+    assert layer[3] == f"{candidate.audit.model_version}; run {candidate.audit.run_id}; TWDB 2025 inputs"
     assert source[0] == "Wayfinder (TWDB-anchored modeled output)"
     assert candidate.audit.run_id in source[1]
     assert run[0] == candidate.audit.run_id

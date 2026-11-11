@@ -129,6 +129,10 @@ def modeled_publication(candidate: SusceptibilityCandidate) -> ModeledLayerPubli
     _require_valid_candidate(candidate)
     geojson = _canonical_geojson(candidate)
     layer, tiles = _layer_row(geojson)
+    # The source card is the reader-facing provenance surface. Keep the
+    # deterministic successful run visible there alongside the v1 and TWDB
+    # input vintage, rather than requiring a property-level interpretation.
+    layer["vintage"] = f"{candidate.audit.model_version}; run {candidate.audit.run_id}; TWDB 2025 inputs"
     source = {
         "id": f"layer:{LAYER_ID}",
         "publisher": "Wayfinder (TWDB-anchored modeled output)",

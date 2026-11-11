@@ -91,9 +91,11 @@ export function styleLayersFor(info, colors, clustered = false) {
     return [at("line", "line", LINES, { "line-color": colors.county, "line-width": 1.2, "line-opacity": 0.8 })];
   }
   if (shape === "sev") {
-    // A layer with one severity color of its own (each TWDB extent) wears it;
-    // the others are colored zone by zone.
-    const fill = key.startsWith("sev-") ? color : bySeverity(colors);
+    // A layer with one severity color of its own (each TWDB extent) wears it.
+    // A severity layer with class parts is instead a composite classification:
+    // each High, Moderate, and Low feature must use the established severity
+    // color rather than the row's representative swatch.
+    const fill = key.startsWith("sev-") && !(info.parts || []).length ? color : bySeverity(colors);
     // The 1981 FIRM is a historic map: dashed outlines tell it apart from current ones.
     const dashed = info.id === "hidalgo-firm-1981" ? { "line-dasharray": [3, 2] } : {};
     return [

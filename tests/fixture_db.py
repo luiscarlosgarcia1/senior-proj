@@ -222,6 +222,15 @@ PHOTOS_GEOJSON = (
     '{"type":"Feature","geometry":{"type":"Point","coordinates":[-98.1,26.3]},'
     '"properties":{"overlay_type":"flood_photo","event":"June 2018"}}]}'
 )
+SUSCEPTIBILITY_GEOJSON = (
+    '{"type":"FeatureCollection","features":['
+    '{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-98.3,26.1],[-98.2,26.1],[-98.2,26.2],[-98.3,26.2],[-98.3,26.1]]]},'
+    '"properties":{"county":"Hidalgo","county_slug":"hidalgo","source":"TWDB 2025 cursory floodplain","original_category":"1% annual chance","relative_class":"high"}},'
+    '{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-98.2,26.1],[-98.1,26.1],[-98.1,26.2],[-98.2,26.2],[-98.2,26.1]]]},'
+    '"properties":{"county":"Hidalgo","county_slug":"hidalgo","source":"TWDB 2025 cursory floodplain","original_category":"0.2% annual chance only","relative_class":"moderate"}},'
+    '{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-98.3,26.2],[-98.1,26.2],[-98.1,26.3],[-98.3,26.3],[-98.3,26.2]]]},'
+    '"properties":{"county":"Hidalgo","county_slug":"hidalgo","source":"TWDB 2025 cursory floodplain","original_category":"outside modeled extents","relative_class":"low"}}]}'
+)
 LAYERS = [
     _layer("county-boundaries", position=0, layer_group="base", short_label="County boundaries",
            legend_json='{"shape": "line", "color": "county"}'),
@@ -232,6 +241,17 @@ LAYERS = [
            delivery="tiles", tiles_hash="abc123def456"),
     _layer("twdb-cursory-1in500", position=3, panel_row="twdb", row_label="TWDB modeled flood extent",
            short_label="0.2% annual chance", legend_json='{"shape": "sev", "color": "sev-mod"}'),
+    _layer("hidalgo-susceptibility-v1", SUSCEPTIBILITY_GEOJSON, position=4, feature_count=3,
+           title="Hidalgo modeled flood susceptibility (v1)",
+           description="A county-wide, TWDB-anchored classification derived from the 1% and 0.2% modeled extents.",
+           source="Wayfinder modeled output anchored to TWDB 2025 cursory floodplain", vintage="susceptibility-v1; run fixture-susceptibility-v1; TWDB 2025 inputs",
+           hazard_type="modeled flood susceptibility (non-regulatory)", coverage="Hidalgo County only",
+           limitation="A planning-context classification, not a property-level flood determination, flood-depth estimate, annual-probability update, certification, routing tool, or insurance decision.",
+           row_label="Hidalgo modeled flood susceptibility (v1)", short_label="Hidalgo susceptibility (v1)",
+           legend_json='{"shape": "sev", "color": "sev-high"}',
+           parts_json='[{"id": "high", "label": "High", "filter": ["==", "relative_class", "high"], "color": "sev-high"},'
+                      ' {"id": "moderate", "label": "Moderate", "filter": ["==", "relative_class", "moderate"], "color": "sev-mod"},'
+                      ' {"id": "low", "label": "Low", "filter": ["==", "relative_class", "low"], "color": "sev-low"}]'),
     _layer("waterways", position=4, layer_group="works", legend_json='{"shape": "line", "color": "drain"}'),
     _layer("hcdd1-flood-photos", PHOTOS_GEOJSON, position=5, layer_group="evidence", feature_count=2,
            legend_json='{"shape": "dot", "color": "photos"}',
