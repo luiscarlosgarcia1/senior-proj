@@ -1,0 +1,195 @@
+"""Pipeline: deterministic, bounded Hidalgo susceptibility v1 candidate."""
+
+import copy
+import json
+from dataclasses import replace
+
+import pytest
+from shapely.geometry import shape
+
+from hidalgo_susceptibility import (
+    BOUNDARY_SOURCE,
+    CandidateValidationError,
+    HidalgoSusceptibilityInputs,
+    SOURCE_CONTRACT_KEY,
+    TWDB_ONE_PERCENT_SOURCE,
+    TWDB_POINT_TWO_PERCENT_SOURCE,
+    _stamp_source_contract,
+    build_hidalgo_susceptibility_candidate,
+    frozen_hidalgo_inputs,
+)
+
+
+def _feature_collection(*polygons):
+    return {
+        "type": "FeatureCollection",
+        "features": [{"type": "Feature", "properties": {"county": "Hidalgo"}, "geometry": polygon} for polygon in polygons],
+    }
+
+
+def _polygon(*coordinates):
+    return {"type": "Polygon", "coordinates": [[*coordinates, coordinates[0]]]}
+
+
+def _inputs():
+    return frozen_hidalgo_inputs()
+
+
+def test_candidate_has_disjoint_hidalgo_wide_high_moderate_and_low_classes():
+    candidate = build_hidalgo_susceptibility_candidate(_inputs())
+    features = candidate.geojson["features"]
+    assert [feature["properties"]["relative_class"] for feature in features] == ["high", "moderate", "low"]
+    geometries = [shape(feature["geometry"]) for feature in features]
+    assert all(first.intersection(second).area == 0 for index, first in enumerate(geometries) for second in geometries[index + 1:])
+    boundary = shape(_inputs().boundary["features"][0]["geometry"])
+    assert sum(geometry.area for geometry in geometries) == pytest.approx(boundary.area)
+
+
+def test_same_frozen_inputs_have_the_same_candidate_and_run_identity():
+    first = build_hidalgo_susceptibility_candidate(_inputs())
+    second = build_hidalgo_susceptibility_candidate(copy.deepcopy(_inputs()))
+    assert first.geojson == second.geojson
+    assert (first.audit.run_id, first.audit.fingerprint) == (second.audit.run_id, second.audit.fingerprint)
+
+
+def test_checked_in_frozen_hidalgo_inputs_build_a_complete_deterministic_candidate():
+    """Exercise the actual boundary and TWDB files shipped for v1."""
+    inputs = frozen_hidalgo_inputs()
+    first = build_hidalgo_susceptibility_candidate(inputs)
+    second = build_hidalgo_susceptibility_candidate(frozen_hidalgo_inputs())
+
+    features = first.geojson["features"]
+    assert [feature["properties"]["relative_class"] for feature in features] == ["high", "moderate", "low"]
+    assert first.geojson == second.geojson
+    assert (first.audit.run_id, first.audit.fingerprint) == (second.audit.run_id, second.audit.fingerprint)
+
+    boundary = shape(inputs.boundary["features"][0]["geometry"])
+    classes = [shape(feature["geometry"]) for feature in features]
+    assert all(geometry.within(boundary) for geometry in classes)
+    assert all(first_class.intersection(second_class).area == 0
+               for index, first_class in enumerate(classes)
+               for second_class in classes[index + 1:])
+    assert sum(geometry.area for geometry in classes) == pytest.approx(boundary.area)
+
+
+def test_frozen_loader_rejects_altered_seed_payload(tmp_path):
+    """Seed paths cannot mint approval for changed or older-looking content."""
+    pristine = frozen_hidalgo_inputs()
+    source_dir = tmp_path / "hidalgo"
+    source_dir.mkdir()
+    filenames = {
+        "boundary.geojson": pristine.boundary,
+        "twdb-cursory-1in100.geojson": pristine.one_percent_extent,
+        "twdb-cursory-1in500.geojson": pristine.point_two_percent_extent,
+    }
+    for filename, payload in filenames.items():
+        payload = {key: value for key, value in payload.items() if key != SOURCE_CONTRACT_KEY}
+        (source_dir / filename).write_text(json.dumps(payload), encoding="utf-8")
+
+    altered_boundary = json.loads((source_dir / "boundary.geojson").read_text(encoding="utf-8"))
+    altered_boundary["features"][0]["properties"]["vintage"] = "2010"
+    (source_dir / "boundary.geojson").write_text(json.dumps(altered_boundary), encoding="utf-8")
+
+    with pytest.raises(CandidateValidationError, match="approved frozen source manifest"):
+        frozen_hidalgo_inputs(source_dir)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda inputs: replace(inputs, boundary_is_frozen=False), "frozen"),
+        (lambda inputs: replace(inputs, twdb_vintage=2024), "vintaged"),
+        (lambda inputs: replace(inputs, extents_are_hidalgo_limited=False), "limited"),
+    ],
+)
+def test_invalid_metadata_fails_before_a_candidate_is_created(change, message):
+    with pytest.raises(CandidateValidationError, match=message):
+        build_hidalgo_susceptibility_candidate(change(_inputs()))
+
+
+def test_non_nested_or_noncovering_extents_are_rejected():
+    inputs = _inputs()
+    object.__setattr__(
+        inputs,
+        "one_percent_extent",
+        _stamp_source_contract(
+            _feature_collection(_polygon((8, 8), (9, 8), (9, 9), (8, 9))),
+            source=TWDB_ONE_PERCENT_SOURCE,
+            vintage=2025,
+        ),
+    )
+    with pytest.raises(CandidateValidationError, match="approved frozen source manifest"):
+        build_hidalgo_susceptibility_candidate(inputs)
+
+    inputs = _inputs()
+    outside = _feature_collection(_polygon((20, 20), (21, 20), (21, 21), (20, 21)))
+    object.__setattr__(
+        inputs,
+        "one_percent_extent",
+        _stamp_source_contract(outside, source=TWDB_ONE_PERCENT_SOURCE, vintage=2025),
+    )
+    object.__setattr__(
+        inputs,
+        "point_two_percent_extent",
+        _stamp_source_contract(outside, source=TWDB_POINT_TWO_PERCENT_SOURCE, vintage=2025),
+    )
+    with pytest.raises(CandidateValidationError, match="approved frozen source manifest"):
+        build_hidalgo_susceptibility_candidate(inputs)
+
+
+def test_non_hidalgo_wide_extent_is_rejected_even_when_the_default_limit_flag_is_true():
+    statewide_extent = _feature_collection(_polygon((-10, -10), (20, -10), (20, 20), (-10, 20)))
+    inputs = replace(
+        _inputs(),
+        one_percent_extent=_stamp_source_contract(
+            statewide_extent, source=TWDB_ONE_PERCENT_SOURCE, vintage=2025
+        ),
+        point_two_percent_extent=_stamp_source_contract(
+            statewide_extent, source=TWDB_POINT_TWO_PERCENT_SOURCE, vintage=2025
+        ),
+    )
+    assert inputs.extents_are_hidalgo_limited is True
+
+    with pytest.raises(CandidateValidationError, match="approved frozen source manifest"):
+        build_hidalgo_susceptibility_candidate(inputs)
+
+
+def test_extent_with_a_missing_feature_geometry_is_rejected():
+    inputs = _inputs()
+    malformed_extent = copy.deepcopy(inputs.one_percent_extent)
+    malformed_extent["features"].append(
+        {"type": "Feature", "properties": {"county": "Hidalgo"}, "geometry": None}
+    )
+    inputs = replace(
+        inputs,
+        one_percent_extent=_stamp_source_contract(
+            malformed_extent, source=TWDB_ONE_PERCENT_SOURCE, vintage=2025
+        ),
+    )
+
+    with pytest.raises(CandidateValidationError, match="approved frozen source manifest"):
+        build_hidalgo_susceptibility_candidate(inputs)
+
+
+@pytest.mark.parametrize("contract_change", ["remove", "old"])
+def test_unversioned_or_old_source_cannot_pass_through_input_defaults(contract_change):
+    """The defaults are supplemental metadata, never evidence of source vintage."""
+    inputs = _inputs()
+    extent = copy.deepcopy(inputs.one_percent_extent)
+    if contract_change == "remove":
+        del extent[SOURCE_CONTRACT_KEY]
+    else:
+        extent[SOURCE_CONTRACT_KEY]["vintage"] = 2024
+    inputs = replace(inputs, one_percent_extent=extent)
+
+    with pytest.raises(CandidateValidationError, match="provenance and vintage|insufficiently vintaged"):
+        build_hidalgo_susceptibility_candidate(inputs)
+
+
+def test_contextual_evidence_is_audit_only_and_cannot_change_classes():
+    without_context = build_hidalgo_susceptibility_candidate(_inputs())
+    with_context = build_hidalgo_susceptibility_candidate(
+        _inputs(), contextual_evidence={"historic_firm": "1981", "reports": ["2018 flood"]},
+    )
+    assert with_context.geojson == without_context.geojson
+    assert with_context.audit.inputs["contextual_evidence"]["historic_firm"] == "1981"
