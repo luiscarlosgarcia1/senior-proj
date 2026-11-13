@@ -88,7 +88,10 @@ def browser_layers() -> list[dict]:
     by_id["county-boundaries"]["geojson_gzip"] = gzip.compress(COUNTIES.encode())
     by_id["fema-nfhl"]["geojson_gzip"] = gzip.compress(HAZARD.encode())
     by_id["twdb-cursory-1in100"]["geojson_gzip"] = gzip.compress(TWDB_SQUARE.encode())
-    by_id["hidalgo-susceptibility-v1"]["geojson_gzip"] = gzip.compress(SUSCEPTIBILITY_GEOJSON.encode())
+    susceptibility = by_id["hidalgo-susceptibility-v1"]
+    susceptibility["delivery"] = "tiles"
+    susceptibility["tiles_hash"] = "fixture-susceptibility-tiles"
+    susceptibility["geojson_gzip"] = gzip.compress(SUSCEPTIBILITY_GEOJSON.encode())
     by_id["hcdd1-flood-photos"]["geojson_gzip"] = gzip.compress(HIDALGO_PHOTOS.encode())
     extra = [
         _layer("fema-flood-photos", FEMA_PHOTOS, position=7, layer_group="evidence", feature_count=1,
@@ -105,10 +108,13 @@ def browser_db(tmp_path_factory):
     folder = tmp_path_factory.mktemp("browser")
     database = build_fixture_database(folder / "rgv-flood.sqlite3", history=True)
     tiles = layer_tiles.cut_tiles("twdb-cursory-1in100", TWDB_SQUARE, folder)
+    susceptibility_tiles = layer_tiles.cut_tiles("hidalgo-susceptibility-v1", SUSCEPTIBILITY_GEOJSON, folder)
     with open_database(database) as connection:
         replace_table(connection, "layers", browser_layers())
         replace_table(connection, "layer_tiles", [
-            {"layer_id": "twdb-cursory-1in100", "z": z, "x": x, "y": y, "data": data} for z, x, y, data in tiles
+            *({"layer_id": "twdb-cursory-1in100", "z": z, "x": x, "y": y, "data": data} for z, x, y, data in tiles),
+            *({"layer_id": "hidalgo-susceptibility-v1", "z": z, "x": x, "y": y, "data": data}
+              for z, x, y, data in susceptibility_tiles),
         ])
     return database
 

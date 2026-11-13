@@ -26,12 +26,19 @@ async function sourceFor(info) {
 
 const isGroup = (spec) => spec.id.endsWith("-cluster");
 
+/** Normalize the persisted legacy property-equality filter to a MapLibre expression. */
+function partFilter(filter) {
+  const [operator, property, value] = filter;
+  if (operator === "==" && typeof property === "string") return ["==", ["get", property], value];
+  return filter;
+}
+
 /** The filter of a style layer with the layer's switched-off parts left out. */
 function withParts(spec, entry) {
   if (isGroup(spec)) return clusterFilter(entry.info, entry.partsOff);
   const parts = entry.info.parts || [];
   if (!parts.length || !entry.partsOff.size) return spec.filter;
-  const kept = parts.filter((part) => !entry.partsOff.has(part.id)).map((part) => part.filter);
+  const kept = parts.filter((part) => !entry.partsOff.has(part.id)).map((part) => partFilter(part.filter));
   return ["all", spec.filter, kept.length ? ["any", ...kept] : ["==", 1, 0]];
 }
 
