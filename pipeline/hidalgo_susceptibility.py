@@ -1,4 +1,4 @@
-"""Build the side-effect-free Hidalgo modeled-susceptibility v1 candidate.
+"""Build the side-effect-free Hidalgo modeled-susceptibility v2 candidate.
 
 This module deliberately has no database dependency.  It turns three frozen
 geometry inputs into a complete county-wide classification; publication is the
@@ -16,11 +16,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from shapely.geometry import GeometryCollection, mapping, shape
-from shapely.ops import unary_union
-
 from modeled_output import ModelRunAudit
 from paths import seed_file
+from shapely import get_parts, set_precision
+from shapely.geometry import GeometryCollection, mapping, shape
+from shapely.ops import unary_union
 from susceptibility_evidence import (
     LEARNED_COMPONENT_EVALUATION_REQUIREMENT,
     SUPERVISED_UPGRADE_PREREQUISITES,
@@ -28,15 +28,23 @@ from susceptibility_evidence import (
     evidence_boundaries,
 )
 
-
 HIDALGO = "hidalgo"
-MODEL_VERSION = "hidalgo-susceptibility-v1"
+MODEL_VERSION = "hidalgo-susceptibility-v2"
 MINIMUM_BOUNDARY_VINTAGE = 2023
 MINIMUM_TWDB_VINTAGE = 2025
 SOURCE_CONTRACT_KEY = "wayfinder_source_contract"
 BOUNDARY_SOURCE = "hidalgo-county-boundary"
 TWDB_ONE_PERCENT_SOURCE = "twdb-hidalgo-1in100"
 TWDB_POINT_TWO_PERCENT_SOURCE = "twdb-hidalgo-1in500"
+
+# The frozen modeled extents originated from independently rasterized source
+# grids.  Their near-coincident edges create tens of thousands of slivers when
+# overlaid exactly.  v2 intentionally represents county-scale susceptibility
+# on this shared geographic precision grid; it is not an exact boundary copy.
+SHARED_PRECISION_GRID_DEGREES = 0.003
+MAX_COORDINATE_PAIRS = 100_000
+MAX_RELATIVE_AREA_DRIFT = 0.025
+MAX_RELATIVE_SOURCE_SYMMETRIC_DIFFERENCE = 0.5
 
 
 @dataclass(frozen=True)
@@ -79,7 +87,9 @@ def _canonical_json(value: object) -> str:
 
 
 def _digest(value: object) -> str:
-    return "sha256:" + hashlib.sha256(_canonical_json(value).encode("utf-8")).hexdigest()
+    return (
+        "sha256:" + hashlib.sha256(_canonical_json(value).encode("utf-8")).hexdigest()
+    )
 
 
 def _read_geojson(path: Path) -> dict[str, Any]:
@@ -127,7 +137,9 @@ def _load_frozen_source(path: Path, source: str) -> dict[str, Any]:
         raise CandidateValidationError(
             f"{source} does not match the approved frozen source manifest"
         )
-    return _stamp_source_contract(payload, source=identity.source, vintage=identity.vintage)
+    return _stamp_source_contract(
+        payload, source=identity.source, vintage=identity.vintage
+    )
 
 
 @dataclass(frozen=True)
@@ -167,7 +179,9 @@ def frozen_hidalgo_inputs(seed_dir: Path | None = None) -> HidalgoSusceptibility
     return HidalgoSusceptibilityInputs(
         boundary=_load_frozen_source(boundary, BOUNDARY_SOURCE),
         one_percent_extent=_load_frozen_source(one_percent, TWDB_ONE_PERCENT_SOURCE),
-        point_two_percent_extent=_load_frozen_source(point_two_percent, TWDB_POINT_TWO_PERCENT_SOURCE),
+        point_two_percent_extent=_load_frozen_source(
+            point_two_percent, TWDB_POINT_TWO_PERCENT_SOURCE
+        ),
     )
 
 
@@ -181,7 +195,9 @@ def _geometry(value: Mapping[str, Any], label: str):
             geometries = []
             for feature in features:
                 if not isinstance(feature, Mapping) or not feature.get("geometry"):
-                    raise CandidateValidationError(f"{label} contains a feature without geometry")
+                    raise CandidateValidationError(
+                        f"{label} contains a feature without geometry"
+                    )
                 geometries.append(shape(feature["geometry"]))
             geometry = unary_union(geometries) if geometries else GeometryCollection()
         elif value.get("type") == "Feature":
@@ -190,8 +206,14 @@ def _geometry(value: Mapping[str, Any], label: str):
             geometry = shape(value)
     except (KeyError, TypeError, ValueError) as error:
         raise CandidateValidationError(f"{label} is not valid GeoJSON") from error
-    if geometry.is_empty or not geometry.is_valid or geometry.geom_type not in {"Polygon", "MultiPolygon"}:
-        raise CandidateValidationError(f"{label} must be a non-empty valid polygonal geometry")
+    if (
+        geometry.is_empty
+        or not geometry.is_valid
+        or geometry.geom_type not in {"Polygon", "MultiPolygon"}
+    ):
+        raise CandidateValidationError(
+            f"{label} must be a non-empty valid polygonal geometry"
+        )
     return geometry
 
 
@@ -199,11 +221,15 @@ def _validate_metadata(inputs: HidalgoSusceptibilityInputs) -> None:
     if inputs.county.casefold() != HIDALGO:
         raise CandidateValidationError("v1 inputs must be limited to Hidalgo County")
     if not inputs.boundary_is_frozen or not inputs.extents_are_frozen:
-        raise CandidateValidationError("v1 requires frozen boundary and TWDB extent inputs")
+        raise CandidateValidationError(
+            "v1 requires frozen boundary and TWDB extent inputs"
+        )
     if not inputs.extents_are_hidalgo_limited:
         raise CandidateValidationError("TWDB extents must be limited to Hidalgo County")
     if inputs.boundary_vintage < MINIMUM_BOUNDARY_VINTAGE:
-        raise CandidateValidationError("county boundary is insufficiently vintaged for v1")
+        raise CandidateValidationError(
+            "county boundary is insufficiently vintaged for v1"
+        )
     if inputs.twdb_vintage < MINIMUM_TWDB_VINTAGE:
         raise CandidateValidationError("TWDB extent is insufficiently vintaged for v1")
 
@@ -214,21 +240,33 @@ def _validate_source_contract(
     """Verify that input provenance and vintage describe its actual payload."""
     contract = value.get(SOURCE_CONTRACT_KEY)
     if not isinstance(contract, Mapping):
-        raise CandidateValidationError(f"{label} must provide verified source provenance and vintage")
+        raise CandidateValidationError(
+            f"{label} must provide verified source provenance and vintage"
+        )
     identity = _expected_source(expected_source)
     if contract.get("source") != identity.source:
         raise CandidateValidationError(f"{label} has an unapproved source provenance")
     vintage = contract.get("vintage")
-    if not isinstance(vintage, int) or vintage < minimum_vintage or vintage != identity.vintage:
+    if (
+        not isinstance(vintage, int)
+        or vintage < minimum_vintage
+        or vintage != identity.vintage
+    ):
         raise CandidateValidationError(f"{label} is insufficiently vintaged for v1")
     payload_digest = _digest(_source_content(value))
     if contract.get("content_digest") != payload_digest:
-        raise CandidateValidationError(f"{label} source content does not match its provenance record")
+        raise CandidateValidationError(
+            f"{label} source content does not match its provenance record"
+        )
     if payload_digest != identity.content_digest:
-        raise CandidateValidationError(f"{label} does not match the approved frozen source manifest")
+        raise CandidateValidationError(
+            f"{label} does not match the approved frozen source manifest"
+        )
 
 
-def _validate_hidalgo_extent_source(extent: Mapping[str, Any], geometry, boundary, label: str) -> None:
+def _validate_hidalgo_extent_source(
+    extent: Mapping[str, Any], geometry, boundary, label: str
+) -> None:
     """Require both declared county provenance and county-limited geometry.
 
     The metadata flag on :class:`HidalgoSusceptibilityInputs` describes the
@@ -236,13 +274,19 @@ def _validate_hidalgo_extent_source(extent: Mapping[str, Any], geometry, boundar
     caller-provided GeoJSON is actually county limited.
     """
     if extent.get("type") != "FeatureCollection" or not extent.get("features"):
-        raise CandidateValidationError(f"{label} must retain Hidalgo County source metadata")
+        raise CandidateValidationError(
+            f"{label} must retain Hidalgo County source metadata"
+        )
     for feature in extent["features"]:
         properties = feature.get("properties") or {}
         if str(properties.get("county", "")).casefold() != "hidalgo":
-            raise CandidateValidationError(f"{label} must be sourced from Hidalgo County")
+            raise CandidateValidationError(
+                f"{label} must be sourced from Hidalgo County"
+            )
     if geometry.difference(boundary).area > 1e-12:
-        raise CandidateValidationError(f"{label} must be limited to the Hidalgo County boundary")
+        raise CandidateValidationError(
+            f"{label} must be limited to the Hidalgo County boundary"
+        )
 
 
 def _classification_inputs(inputs: HidalgoSusceptibilityInputs) -> dict[str, Any]:
@@ -253,6 +297,137 @@ def _classification_inputs(inputs: HidalgoSusceptibilityInputs) -> dict[str, Any
         "boundary_vintage": inputs.boundary_vintage,
         "twdb_vintage": inputs.twdb_vintage,
         "classification_evidence": "TWDB modeled extents only",
+    }
+
+
+def _polygonal_geometry(geometry, label: str):
+    """Keep only valid polygonal output from a precision-reduction operation."""
+    polygons = [part for part in get_parts(geometry) if part.geom_type == "Polygon"]
+    polygonal = unary_union(polygons) if polygons else GeometryCollection()
+    if (
+        polygonal.is_empty
+        or not polygonal.is_valid
+        or polygonal.geom_type not in {"Polygon", "MultiPolygon"}
+    ):
+        raise CandidateValidationError(
+            f"{label} cannot be generalized as valid polygonal geometry"
+        )
+    return polygonal
+
+
+def _generalize_source(geometry, label: str):
+    """Co-register a modeled extent before it participates in the v2 overlay.
+
+    Resetting the precision model after snapping retains the generalized source
+    coordinates while letting the exact county boundary remain the partition
+    boundary during subsequent overlay operations.
+    """
+    snapped = set_precision(
+        geometry, SHARED_PRECISION_GRID_DEGREES, mode="valid_output"
+    )
+    return set_precision(_polygonal_geometry(snapped, label), 0)
+
+
+def _coordinate_pairs(geometry) -> int:
+    """Count serialized GeoJSON coordinate pairs without deduplicating rings."""
+
+    def count(value: Any) -> int:
+        if isinstance(value[0], (float, int)):
+            return 1
+        return sum(count(part) for part in value)
+
+    return count(mapping(geometry)["coordinates"])
+
+
+def _source_area_drift(exact, generalized) -> dict[str, float]:
+    """Describe area and footprint movement introduced by source generalization."""
+    if exact.area == 0:
+        raise CandidateValidationError(
+            "exact modeled source extent must retain coverage"
+        )
+    symmetric_difference_area = exact.symmetric_difference(generalized).area
+    return {
+        "area_delta": generalized.area - exact.area,
+        "relative_area_delta": (generalized.area - exact.area) / exact.area,
+        "symmetric_difference_area": symmetric_difference_area,
+        "relative_symmetric_difference": symmetric_difference_area / exact.area,
+    }
+
+
+def _build_partitioned_coverage(boundary, one_percent_source, point_two_percent_source):
+    """Build and validate v2's generalized countywide susceptibility partition.
+
+    This is the single generation seam for v2 geometry resolution.  It keeps
+    snapping, clipping, class precedence, and the source-area comparison
+    together so publishers only receive a validated partition.
+    """
+    exact_high = one_percent_source.intersection(boundary)
+    exact_outer = point_two_percent_source.intersection(boundary)
+
+    high = _polygonal_geometry(
+        _generalize_source(one_percent_source, "1% annual-chance extent").intersection(
+            boundary
+        ),
+        "1% annual-chance extent",
+    )
+    outer = _polygonal_geometry(
+        _generalize_source(
+            point_two_percent_source, "0.2% annual-chance extent"
+        ).intersection(boundary),
+        "0.2% annual-chance extent",
+    )
+    moderate = _polygonal_geometry(outer.difference(high), "Moderate susceptibility")
+    low = _polygonal_geometry(
+        boundary.difference(high).difference(moderate), "Low susceptibility"
+    )
+    classes = (high, moderate, low)
+
+    if any(geometry.is_empty for geometry in classes):
+        raise CandidateValidationError(
+            "TWDB extents must leave all three v2 classes with coverage"
+        )
+    if abs(sum(geometry.area for geometry in classes) - boundary.area) > 1e-12:
+        raise CandidateValidationError(
+            "generalized susceptibility classes do not cover the Hidalgo boundary"
+        )
+    if any(
+        first.intersection(second).area > 1e-12
+        for index, first in enumerate(classes)
+        for second in classes[index + 1 :]
+    ):
+        raise CandidateValidationError("generalized susceptibility classes overlap")
+
+    source_area_drift = {
+        "high": _source_area_drift(exact_high, high),
+        "point_two_percent": _source_area_drift(exact_outer, outer),
+    }
+    if any(
+        abs(metrics["relative_area_delta"]) > MAX_RELATIVE_AREA_DRIFT
+        for metrics in source_area_drift.values()
+    ):
+        raise CandidateValidationError(
+            "generalized susceptibility class area drift exceeds the v2 limit"
+        )
+    if any(
+        metrics["relative_symmetric_difference"]
+        > MAX_RELATIVE_SOURCE_SYMMETRIC_DIFFERENCE
+        for metrics in source_area_drift.values()
+    ):
+        raise CandidateValidationError(
+            "generalized susceptibility source footprint drift exceeds the v2 limit"
+        )
+    coordinate_pairs = sum(_coordinate_pairs(geometry) for geometry in classes)
+    if coordinate_pairs > MAX_COORDINATE_PAIRS:
+        raise CandidateValidationError(
+            "generalized susceptibility exceeds the coordinate-pair budget"
+        )
+    return classes, {
+        "shared_precision_grid_degrees": SHARED_PRECISION_GRID_DEGREES,
+        "coordinate_pairs": coordinate_pairs,
+        "max_coordinate_pairs": MAX_COORDINATE_PAIRS,
+        "max_relative_area_drift": MAX_RELATIVE_AREA_DRIFT,
+        "max_relative_source_symmetric_difference": MAX_RELATIVE_SOURCE_SYMMETRIC_DIFFERENCE,
+        "source_area_drift": source_area_drift,
     }
 
 
@@ -289,28 +464,31 @@ def build_hidalgo_susceptibility_candidate(
     )
     boundary = _geometry(inputs.boundary, "county boundary")
     one_percent_source = _geometry(inputs.one_percent_extent, "1% annual-chance extent")
-    point_two_percent_source = _geometry(inputs.point_two_percent_extent, "0.2% annual-chance extent")
-    _validate_hidalgo_extent_source(inputs.one_percent_extent, one_percent_source, boundary, "1% annual-chance extent")
-    _validate_hidalgo_extent_source(inputs.point_two_percent_extent, point_two_percent_source, boundary, "0.2% annual-chance extent")
+    point_two_percent_source = _geometry(
+        inputs.point_two_percent_extent, "0.2% annual-chance extent"
+    )
+    _validate_hidalgo_extent_source(
+        inputs.one_percent_extent,
+        one_percent_source,
+        boundary,
+        "1% annual-chance extent",
+    )
+    _validate_hidalgo_extent_source(
+        inputs.point_two_percent_extent,
+        point_two_percent_source,
+        boundary,
+        "0.2% annual-chance extent",
+    )
     one_percent = one_percent_source.intersection(boundary)
     point_two_percent = point_two_percent_source.intersection(boundary)
     if one_percent.is_empty or point_two_percent.is_empty:
         raise CandidateValidationError("TWDB extents must cover part of Hidalgo County")
-    # The two frozen TWDB raster-derived extents are independently
-    # county-contained, but their shared boundary is not perfectly
-    # co-registered.  Preserve each source extent rather than repairing it:
-    # High takes all of the 1% extent, then subtract it from the 0.2% extent
-    # and from the county remainder to form an exhaustive disjoint partition.
-    moderate = point_two_percent.difference(one_percent)
-    low = boundary.difference(one_percent).difference(point_two_percent)
-    classes = (("High", "high", one_percent), ("Moderate", "moderate", moderate), ("Low", "low", low))
-    if any(geometry.is_empty for _, _, geometry in classes):
-        raise CandidateValidationError("TWDB extents must leave all three v1 classes with coverage")
-    # The successive differences make the classes disjoint by construction;
-    # comparing their areas retains the county-coverage check without
-    # re-noding the roughly 90,000 raster-derived source-edge fragments.
-    if abs(sum(geometry.area for _, _, geometry in classes) - boundary.area) > 1e-12:
-        raise CandidateValidationError("susceptibility classes do not cover the Hidalgo boundary")
+    partition, generalization = _build_partitioned_coverage(
+        boundary, one_percent_source, point_two_percent_source
+    )
+    classes = tuple(
+        zip(("High", "Moderate", "Low"), ("high", "moderate", "low"), partition)
+    )
 
     features = [
         {
@@ -318,7 +496,7 @@ def build_hidalgo_susceptibility_candidate(
             "properties": {
                 "county_slug": HIDALGO,
                 "county": "Hidalgo",
-                "source": "TWDB-anchored modeled flood susceptibility v1",
+                "source": "TWDB-anchored modeled flood susceptibility v2",
                 "original_category": label,
                 "relative_class": relative_class,
             },
@@ -330,8 +508,18 @@ def build_hidalgo_susceptibility_candidate(
     evidence_boundary_records = evidence_boundaries(contextual_records)
     validation = {
         "passed": True,
-        "checks": ("frozen_inputs", "verified_source_provenance", "valid_polygonal_geometry", "hidalgo_clipping", "source_extent_partition", "county_coverage"),
+        "checks": (
+            "frozen_inputs",
+            "verified_source_provenance",
+            "valid_polygonal_geometry",
+            "hidalgo_clipping",
+            "generalized_source_partition",
+            "county_coverage",
+            "coordinate_budget",
+            "area_drift",
+        ),
         "classification_evidence": "TWDB modeled extents only",
+        "geometry_generalization": generalization,
         "evidence_boundaries": evidence_boundary_records,
         "upgrade_guardrails": UPGRADE_GUARDRAILS,
         "supervised_upgrade_prerequisites": SUPERVISED_UPGRADE_PREREQUISITES,
@@ -349,8 +537,19 @@ def build_hidalgo_susceptibility_candidate(
             "high": "inside 1% annual-chance extent",
             "moderate": "inside 0.2% annual-chance extent and outside 1% extent",
             "low": "remaining Hidalgo County area",
+            "geometry_generalization": {
+                "shared_precision_grid_degrees": SHARED_PRECISION_GRID_DEGREES,
+                "max_coordinate_pairs": MAX_COORDINATE_PAIRS,
+                "max_relative_area_drift": MAX_RELATIVE_AREA_DRIFT,
+                "max_relative_source_symmetric_difference": MAX_RELATIVE_SOURCE_SYMMETRIC_DIFFERENCE,
+                "method": "shared-grid precision reduction before county partition overlay",
+            },
             "upgrade_guardrails": UPGRADE_GUARDRAILS,
         },
         validation=validation,
     )
-    return SusceptibilityCandidate(audit=audit, geojson={"type": "FeatureCollection", "features": features}, validation=validation)
+    return SusceptibilityCandidate(
+        audit=audit,
+        geojson={"type": "FeatureCollection", "features": features},
+        validation=validation,
+    )

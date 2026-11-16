@@ -91,6 +91,28 @@ def test_susceptibility_is_a_separate_severity_hazard_with_bounded_source_card(m
     expect(details).to_contain_text("insurance decision")
 
 
+def test_susceptibility_part_toggle_keeps_the_other_tile_classes_visible(map_page):
+    page = map_page()
+    _row(page, "hidalgo-susceptibility-v1").check()
+    wait_js(page, "window.__rgvMap.getSource('src-hidalgo-susceptibility-v1')?.type === 'vector'")
+
+    page.locator('[data-row="hidalgo-susceptibility-v1"] [data-sub="high"] input').uncheck()
+
+    expected = [
+        "all",
+        ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]],
+        ["any", ["==", ["get", "relative_class"], "moderate"], ["==", ["get", "relative_class"], "low"]],
+    ]
+    assert page.evaluate("window.__rgvMap.getFilter('lyr-hidalgo-susceptibility-v1-fill')") == expected
+    classes = wait_js(page, """() => {
+      const classes = window.__rgvMap.queryRenderedFeatures({
+        layers: ['lyr-hidalgo-susceptibility-v1-fill'],
+      }).map((feature) => feature.properties.relative_class);
+      return classes.includes('moderate') && classes.includes('low') && !classes.includes('high') ? classes : null;
+    }""")
+    assert set(classes) == {"moderate", "low"}
+
+
 def test_sub_option_turns_one_layer_off(map_page):
     page = map_page()
     _row(page, "twdb").check()
