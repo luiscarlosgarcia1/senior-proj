@@ -153,11 +153,18 @@ def test_news_page_renders_and_every_page_links_to_it(api_client):
 
     assert response.status_code == 200
     assert 'id="news-page"' in response.text and "js/pages/news.js" in response.text
-    for section in ("data-outlet-directory", "data-outlet-archive", "data-source-stories", "data-outlet-profile"):
+    for section in ("data-rail", "data-phone-bar", "data-sheet", "data-bars", "data-stories", "panel-places", "panel-water", "panel-coverage", "data-from-address", "data-also-reported"):
         assert section in response.text, section
     assert 'href="/news"' in api_client.get("/").text and 'href="/news"' in api_client.get("/map").text
     assert response.headers["cache-control"] == "no-cache"
     assert not re.search(r"\son[a-z]+\s*=", response.text)
+
+
+def test_the_news_comes_before_claims_in_the_navigation(api_client):
+    for nav in re.findall(r"<nav.*?</nav>", api_client.get("/map").text, re.DOTALL):  # the header's and the phone's bottom bar
+        links = re.findall(r'<a href="(/news|/claims)"', nav)
+        assert links in ([], ["/news", "/claims"])
+    assert api_client.get("/map").text.count('<a href="/news"') >= 2
 
 
 def test_news_page_renders_before_build(make_client, tmp_path):

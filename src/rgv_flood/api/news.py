@@ -5,18 +5,23 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import Field
 
 from rgv_flood import data_access
 from rgv_flood.api.models import (
     County,
     NewsArticle,
+    NewsExplore,
     NewsInsights,
-    NewsOutlet,
+    NewsPatterns,
     NewsTimelineDay,
 )
 from rgv_flood.caching import conditional_json
 from rgv_flood.db import Db
+
+Topic = Literal["flood", "rain", "storm", "drought", "water_system", "water"]
+Kind = Literal["news", "official"]
 
 router = APIRouter()
 MAX_AGE = 60
@@ -28,8 +33,8 @@ def news(
     db: Db,
     county: County | None = None,
     year: Annotated[int | None, Query(ge=1990, le=2100)] = None,
-    topic: Literal["flood", "rain", "storm", "drought", "water_system", "water"] | None = None,
-    kind: Literal["news", "official"] | None = None,
+    topic: Topic | None = None,
+    kind: Kind | None = None,
     publisher: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=data_access.NEWS_LIMIT)] = data_access.NEWS_LIMIT,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -39,17 +44,49 @@ def news(
     return conditional_json(request, [NewsArticle(**row) for row in rows], MAX_AGE)
 
 
-@router.get("/news/outlets", response_model=list[NewsOutlet])
-def news_outlets(request: Request, db: Db, county: County | None = None):
-    """Every publisher in the archive with its counts, span, topics and most-named towns."""
-    return conditional_json(request, [NewsOutlet(**row) for row in data_access.news_outlets(db, county)], MAX_AGE)
+def news_filters(
+    q: Annotated[str, Query(max_length=200)] = "",
+    year: Annotated[list[Annotated[int, Field(ge=1990, le=2100)]] | None, Query()] = None,
+    topic: Annotated[list[Topic] | None, Query()] = None,
+    kind: Annotated[list[Kind] | None, Query()] = None,
+    outlet: Annotated[list[Annotated[str, Field(max_length=200)]] | None, Query()] = None,
+    lang: Annotated[list[Literal["en", "es"]] | None, Query()] = None,
+    excerpt: bool = False,
+    hide_rebuilt: bool = False,
+) -> data_access.NewsFilters:
+    """The explorer's filters; give a parameter more than once for alternatives."""
+    return data_access.NewsFilters(
+        q, *(tuple(values or ()) for values in (year, topic, kind, outlet, lang)), excerpt, hide_rebuilt,
+    )
+
+
+Filters = Annotated[data_access.NewsFilters, Depends(news_filters)]
+
+
+def _end_of_last_month() -> date:
+    return datetime.now(UTC).date().replace(day=1) - timedelta(days=1)
+
+
+@router.get("/news/explore", response_model=NewsExplore)
+def news_explore(
+    request: Request, db: Db, filters: Filters,
+    limit: Annotated[int, Query(ge=0, le=data_access.NEWS_LIMIT)] = 50, offset: Annotated[int, Query(ge=0)] = 0,
+    group: Literal["month", "year"] | None = None, period: Annotated[str, Query(pattern=r"^(\d{4}(-(0[1-9]|1[0-2]))?)?$")] = "",
+):
+    """A page of the stories that pass every filter (of one month or year, when grouped), with counts over the whole archive."""
+    return conditional_json(request, NewsExplore(**data_access.news_explore(db, filters, limit, offset, group, period)), MAX_AGE)
+
+
+@router.get("/news/patterns", response_model=NewsPatterns)
+def news_patterns(request: Request, db: Db, filters: Filters):
+    """Places, water-service problems and every county's coverage in the filtered stories."""
+    return conditional_json(request, NewsPatterns(**data_access.news_patterns(db, filters, _end_of_last_month())), MAX_AGE)
 
 
 @router.get("/news/insights", response_model=NewsInsights)
 def news_insights(request: Request, db: Db, county: County | None = None):
     """What the news archive shows from 2017 through last month, set against rain, NWS reports and claims."""
-    first_of_month = datetime.now(UTC).date().replace(day=1)
-    body = NewsInsights(**data_access.news_insights(db, county, first_of_month - timedelta(days=1)))
+    body = NewsInsights(**data_access.news_insights(db, county, _end_of_last_month()))
     return conditional_json(request, body, 300)
 
 

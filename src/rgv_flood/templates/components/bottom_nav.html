@@ -6,13 +6,13 @@
     <span class="text-[17px]" aria-hidden="true">{{ icon }}</span>{{ t("mobile." ~ view) }}
   </button>
   {% endfor %}
+  <a href="/news" class="flex flex-col items-center justify-center gap-0.5 text-xs text-muted no-underline">
+    <span class="text-[17px]" aria-hidden="true">▤</span>{{ t("mobile.news") }}
+  </a>
   <a href="/claims" class="flex flex-col items-center justify-center gap-0.5 text-xs text-muted no-underline">
     <span class="text-[17px]" aria-hidden="true">▥</span>{{ t("mobile.claims") }}
   </a>
   <a href="/trends" class="flex flex-col items-center justify-center gap-0.5 text-xs text-muted no-underline">
     <span class="text-[17px]" aria-hidden="true">∿</span>{{ t("mobile.trends") }}
-  </a>
-  <a href="/news" class="flex flex-col items-center justify-center gap-0.5 text-xs text-muted no-underline">
-    <span class="text-[17px]" aria-hidden="true">▤</span>{{ t("mobile.news") }}
   </a>
 </nav>

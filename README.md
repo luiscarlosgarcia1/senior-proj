@@ -33,34 +33,21 @@ on `/claims`, which `/trends` links to.
 
 ## Water in the news
 
-### Demo 1: source-first coverage atlas
+`/news` finds stories in the whole archive. Filters (a rail on a wide screen, a sheet on a phone): headline search,
+year, topic, kind, outlet, headline language, only stories with excerpts, and hiding headlines rebuilt from the web
+address. Values within a filter are alternatives; different filters all apply. The count beside an option is how many
+stories it would show with the other filters kept, counted by the server over the whole archive.
 
-This branch makes `/news` a publisher-led demo: an outlet directory opens each
-publisher's linked archive, subject filters narrow that outlet's coverage, and
-the side rail compares the selected outlet's subject counts with the full
-archive. It is deliberately distinct from the Claims and Trends dashboards:
-the central question is which publishers covered a water issue, not how one
-time series moved.
+- **Stories**, newest first, one month at a time (one year at a time when no year or more than three are picked): a tab
+  for each, 25 stories to a page, under bars of the whole filtered set. A first visit starts at the newest year. A rebuilt
+  headline is labeled, and the other outlets that told the same story are linked.
+- **Places named** and **Water-service problems** in the filtered stories.
+- **Coverage by county**: the filtered stories that name each county, beside its claims and NWS reports. Those two follow
+  the years picked, the only filter they share; with none picked all three are counted from 2017. A story about the whole
+  Valley names no county, so it is not credited to any.
 
-`/news` sets the news archive against what was measured, from 2017 (before that every outlet's archive is thin),
-for the four counties together or one at a time:
-
-- **News against the measurements.** Flood, rain and storm stories per month beside the gauges' average rain,
-  flood reports to NWS Brownsville and flood-insurance claims by date of loss, with Spearman rank correlations
-  (same month, and rain against the next month's stories). It also names the wet months the news hardly
-  mentioned and the news-heavy months with little rain (usually the aftermath of a flood the month before).
-- **The busiest news days.** Pick one to see every outlet's stories from three days before to three days after,
-  day by day.
-- **Places named again and again.** Streets, roads and waterways named in two or more stories.
-- **Water-service problems, town by town.** Boil-water notices, outages, low pressure, broken mains, sewage and
-  water restrictions, by the town each story names first.
-- **Coverage against what happened.** Each county's stories (Valley-wide stories are not credited to any one
-  county) beside its claims and NWS reports, as stories per 100 claims and per report, and the share of
-  Spanish headlines.
-
-Counts are of what the outlets published, not of what happened, and correlation is not cause; the page says so.
-Wherever a story appears, a headline rebuilt from the story's web address (ValleyCentral, Border Report) is
-labeled as such, and the other outlets that told the same story are linked under it.
+The filters live in the page's address, so a view can be shared and Back steps through it. Counts are of what the outlets
+published, not of what happened.
 
 ## Ask the data (the chat box)
 
@@ -264,7 +251,8 @@ responses at `/docs`:
 | `GET /api/v1/news` | Water-related news stories and announcements, filterable by county, year, topic (flood, rain, storm, drought, water_system, water), kind (news, official) and publisher; a page at a time with `limit` (up to 200) and `offset` |
 | `GET /api/v1/live-signals`, `/api/v1/live-signals.geojson` | Current official alerts and when they were last refreshed |
 | `GET /api/v1/history` | Claims, payments, policies, rain and events, year by year |
-| `GET /api/v1/news/outlets` | Every publisher in the news archive: stories, span, topics, most-named towns, headlines rebuilt from the web address; filter by county |
+| `GET /api/v1/news/explore` | Find stories: headline search, years, topics, kinds, outlets, language, only with excerpts, without rebuilt headlines (repeat a parameter for alternatives); a page of stories (of one month or year with `group` and `period`), the total, a count for every option and month |
+| `GET /api/v1/news/patterns` | Places named again and again, water-service problems and each county's coverage in the filtered stories |
 | `GET /api/v1/news/insights` | What the news archive shows from 2017 through last month against rain, NWS reports and claims: monthly series and rank correlations, surprising months, busiest days, coverage by county, recurring places, water-service problems by town, Spanish share; filter by county |
 | `GET /api/v1/news/timeline` | Every day from `start` to `end` (at most a month) with that day's stories; filter by county |
 | `GET /api/v1/trends` | Rain by year and month, flood events, NWS reports and news stories per year; filter by county and gauge |

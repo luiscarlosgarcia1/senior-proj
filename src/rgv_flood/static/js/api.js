@@ -6,7 +6,9 @@ const inFlight = new Map(); // path -> AbortController of the latest call
  * the older one (its promise rejects with an AbortError, which callers can
  * ignore); pass { cancelPrevious: false } for downloads that must all finish. */
 export async function getJson(path, params = {}, { cancelPrevious = true } = {}) {
-  const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== null && v !== undefined && v !== ""));
+  const query = new URLSearchParams(Object.entries(params)
+    .flatMap(([key, v]) => (Array.isArray(v) ? v : [v]).map((one) => [key, one])) // a list is a repeated parameter
+    .filter(([, v]) => v !== null && v !== undefined && v !== ""));
   const key = cancelPrevious ? path : `${path}#${Math.random()}`;
   if (cancelPrevious) inFlight.get(key)?.abort();
   const controller = new AbortController();

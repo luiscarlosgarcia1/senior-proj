@@ -1,0 +1,27 @@
+{# The explorer's filter groups, drawn twice: in the desktop rail (`fold` False) and in the phone's sheet, where a group
+   folds behind a 48px button. `groups` is the component's getter; a tick goes through toggle(group, value). #}
+{% macro news_filters(groups, fold=False) -%}
+<template x-for="group in {{ groups }}" x-bind:key="group.id">
+  <fieldset class="m-0 min-w-0 border-0 border-t border-line p-0 {{ '' if fold else 'py-3' }}" x-bind:data-filter-group="group.id">
+    {% if fold %}
+    <legend class="contents"><button type="button" class="flex min-h-12 w-full items-center justify-between gap-2 text-left text-md"
+            x-on:click="toggleGroup(group.id)" x-bind:aria-expanded="groupOpen(group.id)">
+      <span><span x-text="group.label"></span> <span class="font-mono text-sm text-muted" x-text="group.picked"></span></span>
+      <span aria-hidden="true" x-text="groupOpen(group.id) ? '▴' : '▾'"></span></button></legend>
+    {% else %}
+    <legend class="float-left mb-1 w-full p-0 text-xs uppercase tracking-[.1em] text-muted" x-text="group.label"></legend>
+    {% endif %}
+    <div class="clear-both {{ 'pb-2' if fold }}" {% if fold %}x-show="groupOpen(group.id)"{% endif %}>
+      <template x-for="option in group.options" x-bind:key="option.value">
+        <label class="flex cursor-pointer items-center gap-2.5 py-1 text-base leading-snug {{ 'min-h-11 text-md' if fold else 'min-h-8 pointer-coarse:min-h-11' }}">
+          <input type="checkbox" class="cb" x-bind:checked="option.checked" x-on:change="toggle(group.id, option.value)">
+          <span class="min-w-0 flex-1" x-text="option.label"></span>
+          <span class="font-mono text-sm text-muted" x-text="option.count"></span>
+        </label>
+      </template>
+      <button type="button" class="{{ 'min-h-11' if fold else 'min-h-8 pointer-coarse:min-h-11' }} text-sm font-medium text-brand hover:underline" x-show="group.foldable"
+              x-on:click="toggleAll(group.id)" x-bind:aria-expanded="group.showingAll" x-text="group.allLabel"></button>
+    </div>
+  </fieldset>
+</template>
+{%- endmacro %}

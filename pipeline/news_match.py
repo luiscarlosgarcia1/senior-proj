@@ -29,7 +29,9 @@ TOPIC_PATTERNS: dict[str, re.Pattern[str]] = {
                 r"|lluvias?|precipitation)\b",
         "storm": r"\b(?:hurricanes?|tropical (?:storms?|depressions?|waves?|cyclones?)|storm surge|storms?|huracanes?"
                  r"|huracán|tormentas?|cyclones?)\b",
-        "drought": r"\b(?:drought\w*|dry spell|water (?:shortages?|restrictions?|rationing|conservation|supply|supplies|crisis"
+        # "Sharyland Water Supply Corp." is a company's name, not a shortage
+        "drought": r"\b(?:drought\w*|dry spell|water supply(?!\s+(?:corp|co\b|company|customers|outage))"
+                   r"|water (?:shortages?|restrictions?|rationing|conservation|supplies|crisis"
                    r"|levels?)|lake levels?|falcon (?:lake|dam|reservoir)|amistad|reservoirs?|sequ[íi]a|escasez de agua)\b",
         "water_system": r"\b(?:drainage|drains?|ditch(?:es)?|levees?|resacas?|irrigation|canals?|pump stations?|sewers?"
                         r"|sewage|wastewater|stormwater|water mains?|boil[- ]water|water (?:treatment|quality|plants?|lines?"
@@ -165,7 +167,7 @@ def headline_from_slug(url: str) -> str:
 
 _STREET = re.compile(
     r"\b(?:[A-Z][\w.']*\s+){1,3}(?:Road|Rd|Street|St|Avenue|Ave|Boulevard|Blvd|Highway|Drive|Dr|Lane|Ln"
-    r"|Canal|Resaca|Drain|Bridge|Expressway|Parkway|Freeway)\b"
+    r"|Canal|Resaca|Drain|Bridge|Expressway|Parkway|Freeway)\b(?!\s+Water\s+Supply)"  # the water company, not the road
 )
 _ROUTE = re.compile(r"\b(?:Expressway|Highway|Interstate|FM|US|State Highway|Loop|Business)\s+\d+\b")
 

@@ -427,19 +427,31 @@ class NewsInsights(BaseModel):
     languages: NewsLanguages
 
 
-class OutletTown(BaseModel):
-    name: str
+class NewsOption(BaseModel):
+    value: str
+    count: int  # stories it would show with the other filters kept
+
+
+class NewsMonthCount(BaseModel):
+    month: str  # YYYY-MM
     stories: int
 
 
-class NewsOutlet(BaseModel):
-    publisher: str
-    stories: int
-    first: str
-    last: str
-    rebuilt_headlines: int  # stories whose headline was rebuilt from the web address
-    topics: dict[str, int]
-    towns: list[OutletTown]
+class NewsExplore(BaseModel):
+    total: int
+    period: str | None = None  # the month or year the page is of, when grouped
+    period_total: int
+    stories: list[NewsArticle]
+    months: list[NewsMonthCount]
+    options: dict[str, list[NewsOption]]
+    without: dict[str, int]  # for each filter that is set: how many stories there would be without it
+
+
+class NewsPatterns(BaseModel):
+    places: list[RecurringPlace]
+    water_systems: list[WaterProblemTown]
+    coverage: list[CountyCoverage]
+    coverage_since: int | None = None  # the first year counted when no year was picked
 
 
 class NewsTimelineDay(BaseModel):

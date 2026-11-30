@@ -12,7 +12,9 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
+import unicodedata
 from collections import Counter
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from rgv_flood.counties import COUNTIES
@@ -338,41 +340,6 @@ def news_articles(
         f"select {NEWS_COLUMNS} from news_articles{where} order by published_at desc, id limit :limit offset :offset",
         parameters | {"limit": limit, "offset": offset},
     )
-
-
-OUTLET_TOWNS = 5
-
-
-def news_outlets(db: Database, county_slug: str | None = None) -> list[dict]:
-    """Every publisher in the archive, most stories first: how many stories, from when to when, how many have a
-    headline rebuilt from the web address, how many on each topic, and the towns named first most often."""
-    where, parameters = _news_in(county_slug)
-    try:
-        rows = db.app_rows(
-            f"select publisher, published_at, topics, city, headline_from from news_articles where {where}", parameters
-        )
-    except sqlite3.OperationalError as error:
-        if "no such table" not in str(error):
-            raise
-        return []
-    by_publisher: dict[str, list[dict]] = {}
-    for row in rows:
-        by_publisher.setdefault(row["publisher"], []).append(row)
-    outlets = []
-    for publisher, stories in by_publisher.items():
-        days = [story["published_at"][:10] for story in stories]
-        topics = Counter(topic for story in stories for topic in story["topics"].split(",") if topic)
-        towns = Counter(story["city"] for story in stories if story["city"])
-        outlets.append({
-            "publisher": publisher,
-            "stories": len(stories),
-            "first": min(days),
-            "last": max(days),
-            "rebuilt_headlines": sum(story["headline_from"] == "address" for story in stories),
-            "topics": dict(sorted(topics.items())),
-            "towns": [{"name": name, "stories": n} for name, n in sorted(towns.items(), key=lambda t: (-t[1], t[0]))[:OUTLET_TOWNS]],
-        })
-    return sorted(outlets, key=lambda outlet: (-outlet["stories"], outlet["publisher"]))
 
 
 def news_near_event(db: Database, event: dict) -> list[dict]:
@@ -957,3 +924,172 @@ def news_timeline(db: Database, start: date, end: date, county_slug: str | None 
         by_day.setdefault(story["published_at"][:10], []).append(story)
     days = [(start + timedelta(days=n)).isoformat() for n in range((end - start).days + 1)]
     return [{"date": day, "stories": by_day.get(day, [])} for day in days]
+
+
+# ---- finding stories ----
+
+NEWS_TOPICS = ("flood", "rain", "storm", "drought", "water_system", "water")
+
+
+@dataclass(frozen=True)
+class NewsFilters:
+    """What a reader asked for. Values within one filter are alternatives; every filter that is set must hold."""
+
+    q: str = ""  # words, all of which the headline must contain (case and accents ignored)
+    year: tuple[int, ...] = ()
+    topic: tuple[str, ...] = ()
+    kind: tuple[str, ...] = ()
+    outlet: tuple[str, ...] = ()
+    lang: tuple[str, ...] = ()  # en, es
+    excerpt: bool = False  # only stories with a description
+    hide_rebuilt: bool = False  # not those whose headline was rebuilt from the web address
+
+
+def _plain(text: str) -> str:
+    """Lower-case text without accents, for searching."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+
+
+def _language(headline: str) -> str:
+    return "es" if headline_is_spanish(headline) else "en"
+
+
+def _checks(filters: NewsFilters) -> dict:
+    """{filter: whether a story passes it}, only for the filters that are set."""
+    checks = {}
+    if words := _plain(filters.q).split():
+        checks["q"] = lambda story: all(word in _plain(story["headline"]) for word in words)
+    if filters.year:
+        years = {str(year) for year in filters.year}
+        checks["year"] = lambda story: story["published_at"][:4] in years
+    if filters.topic:
+        checks["topic"] = lambda story: any(topic in filters.topic for topic in story["topics"].split(","))
+    if filters.kind:
+        checks["kind"] = lambda story: story["kind"] in filters.kind
+    if filters.outlet:
+        checks["outlet"] = lambda story: story["publisher"] in filters.outlet
+    if filters.lang:
+        checks["lang"] = lambda story: _language(story["headline"]) in filters.lang
+    if filters.excerpt:
+        checks["excerpt"] = lambda story: bool(story["excerpt"])
+    if filters.hide_rebuilt:
+        checks["hide_rebuilt"] = lambda story: story["headline_from"] != "address"
+    return checks
+
+
+def _all_news(db: Database) -> list[dict]:
+    """Every story, newest first, with the columns filtering and counting need."""
+    try:
+        return db.app_rows(
+            """select id, publisher, source_url, headline, published_at, excerpt, county, counties, city, places,
+                      matched_terms, topics, kind, headline_from
+               from news_articles order by published_at desc, id"""
+        )
+    except sqlite3.OperationalError as error:
+        if "no such table" not in str(error):
+            raise
+        return []
+
+
+PERIOD_LENGTH = {"month": 7, "year": 4}  # how much of "2020-07-27" names the period
+
+
+def news_explore(db: Database, filters: NewsFilters, limit: int, offset: int, group: str | None = None, period: str = "") -> dict:
+    """One page of the stories that pass every filter, and how many stories each option would show with the other
+    filters kept, how many each month has, and, for each filter that is set, how many there would be without it.
+    With a `group` (month or year) the page is of one `period` only: the one asked for, or the newest that has
+    stories. The counts are always over the whole archive, whatever the period."""
+    checks = _checks(filters)
+    stories = _all_news(db)
+    matching: list[dict] = []
+    months: Counter[str] = Counter()
+    without: Counter[str] = Counter()
+    count: dict[str, Counter[str]] = {group: Counter() for group in ("year", "topic", "kind", "outlet", "lang", "show")}
+    for story in stories:
+        failed = {name for name, passes in checks.items() if not passes(story)}
+        if not failed:
+            matching.append(story)
+            months[story["published_at"][:7]] += 1
+        if len(failed) > 1:
+            continue
+        only = next(iter(failed), None)  # the one filter it fails, if any
+        for name in checks:
+            without[name] += only in (None, name)
+        if only in (None, "year"):
+            count["year"][story["published_at"][:4]] += 1
+        if only in (None, "topic"):
+            count["topic"].update(topic for topic in story["topics"].split(",") if topic)
+        if only in (None, "kind"):
+            count["kind"][story["kind"]] += 1
+        if only in (None, "outlet"):
+            count["outlet"][story["publisher"]] += 1
+        if only in (None, "lang"):
+            count["lang"][_language(story["headline"])] += 1
+        if only in (None, "excerpt"):
+            count["show"]["excerpt"] += bool(story["excerpt"])
+        if only in (None, "hide_rebuilt"):
+            count["show"]["hide_rebuilt"] += story["headline_from"] != "address"
+
+    archive_outlets = Counter(story["publisher"] for story in stories)
+    values = {
+        "year": sorted({story["published_at"][:4] for story in stories}, reverse=True),
+        "topic": NEWS_TOPICS,
+        "kind": ("news", "official"),
+        "outlet": sorted(archive_outlets, key=lambda name: (-count["outlet"][name], -archive_outlets[name], name)),
+        "lang": ("en", "es"),
+        "show": ("excerpt", "hide_rebuilt"),
+    }
+    in_period = matching
+    shown_period = None
+    if group and matching:
+        length = PERIOD_LENGTH[group]
+        in_period = [story for story in matching if story["published_at"][:length] == period]
+        shown_period = period if in_period else matching[0]["published_at"][:length]  # else the newest
+        in_period = in_period or [story for story in matching if story["published_at"][:length] == shown_period]
+    page = [story["id"] for story in in_period[offset:offset + limit]]
+    shown = _news_rows(
+        db, f"select {NEWS_COLUMNS} from news_articles where id in ({','.join('?' * len(page))}) order by published_at desc, id",
+        tuple(page),
+    ) if page else []
+    return {
+        "total": len(matching),
+        "period": shown_period,
+        "period_total": len(in_period),
+        "stories": shown,
+        "months": [{"month": month, "stories": n} for month, n in sorted(months.items())],
+        "options": {name: [{"value": v, "count": count[name][v]} for v in listed] for name, listed in values.items()},
+        "without": {name: without[name] for name in checks},
+    }
+
+
+def _coverage_of(db: Database, stories: list[dict], years: tuple[int, ...], through: date) -> list[dict]:
+    """Each county's stories among `stories` (those that name it; Valley-wide ones belong to no county) beside its claims
+    and NWS reports in the same `years`, or from NEWS_ANALYSIS_FIRST_YEAR to `through` when no year was picked."""
+    if years:
+        in_span, span = f"substr({{day}}, 1, 4) in ({','.join('?' * len(years))})", tuple(str(year) for year in years)
+        counted = stories
+    else:
+        in_span, span = "substr({day}, 1, 10) between ? and ?", (f"{NEWS_ANALYSIS_FIRST_YEAR}-01-01", through.isoformat())
+        counted = [story for story in stories if span[0] <= story["published_at"][:10] <= span[1]]
+    named = Counter(slug for story in counted for slug in {story["county"], *story["counties"].split(",")} if slug)
+    claims = _count_by(db, f"select county as key, count(*) as n from nfip_claims where {in_span.format(day='date_of_loss')} group by county", span)
+    nws = _count_by(db, f"select county as key, count(*) as n from nws_flood_reports where {in_span.format(day='reported_at')} group by county", span)
+    rows = [{
+        "county": slug, "stories": named[slug], "claims": claims.get(slug, 0), "nws_reports": nws.get(slug, 0),
+        "stories_per_100_claims": round(100 * named[slug] / claims[slug], 1) if claims.get(slug) else None,
+        "stories_per_nws_report": round(named[slug] / nws[slug], 1) if nws.get(slug) else None,
+    } for slug in sorted(COUNTIES)]
+    return sorted(rows, key=lambda row: (-row["stories"], row["county"]))
+
+
+def news_patterns(db: Database, filters: NewsFilters, through: date) -> dict:
+    """The places named again and again, the water-service problems and each county's coverage in the stories that pass
+    every filter. Claims and NWS reports can follow only the years."""
+    checks = _checks(filters).values()
+    stories = [story for story in reversed(_all_news(db)) if all(passes(story) for passes in checks)]
+    return {
+        "places": _recurring_places(stories),
+        "water_systems": _water_problems(stories),
+        "coverage": _coverage_of(db, stories, filters.year, through),
+        "coverage_since": None if filters.year else NEWS_ANALYSIS_FIRST_YEAR,
+    }

@@ -207,3 +207,22 @@ def test_the_place_names_that_do_not_count_are_listed():
     from news_match import PLACE_NAME_TERMS
 
     assert PLACE_NAME_TERMS == frozenset({"rio grande", "rio bravo"})
+
+
+# ---- a water company's name is not a street, and not a shortage ----
+
+def test_a_water_company_named_after_a_road_is_not_the_road():
+    assert places_in("Military Highway Water Supply Corporation customers are under a boil water notice") is None
+    assert places_in("Military Highway closed as Military Highway Water Supply crews work") == "Military Highway"
+
+
+@pytest.mark.parametrize("text", [
+    "Sharyland Water Supply Corp. flushes lines in Alton", "Grant for Union Water Supply customers in Starr County",
+    "Sharyland Water Supply outage in Alton", "Military Highway Water Supply Corporation notice for San Juan",
+])
+def test_a_water_supply_companys_name_is_not_drought(text):
+    assert "drought" not in match_story(text, "").topics and "water" in match_story(text, "").topics
+
+
+def test_the_water_supply_itself_still_is():
+    assert "drought" in match_story("Weslaco looks to strengthen its water supply", "").topics
