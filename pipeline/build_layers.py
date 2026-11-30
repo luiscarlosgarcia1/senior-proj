@@ -41,6 +41,8 @@ import pandas as pd
 import pyogrio
 import regional_layers
 from database import MapLayer, open_database, record_sources, replace_table
+from hazard_geometry import TOLERANCE_MODELED, TOLERANCE_REGULATORY, finish_hazard_frame
+from historic_firm import historic_firm_frame
 from layer_meta import LAYER_META
 from net import NETWORK_ERRORS, fetched_at
 from paths import DATABASE, DOWNLOAD_CACHE, seed_file
@@ -49,16 +51,6 @@ from rgv_flood.counties import NFHL_COUNTIES, SHORT_NAMES
 from rgv_flood.severity import classify_fema_zone, relative_class_for
 
 pyogrio.set_gdal_config_options({"OGR_GEOJSON_MAX_OBJ_SIZE": "0"})
-
-# Geometry simplification tolerance in degrees. ~0.0003 deg ~= 33 m here.
-# Regulatory layers (NFHL, the FIRM) keep the tighter tolerance; the TWDB modeled
-# extent is contextual and enormously detailed, so it gets a coarser one.
-TOLERANCE_REGULATORY = 0.0003
-TOLERANCE_MODELED = 0.0015
-
-# Columns that identify a hazard polygon; polygons sharing all of them are dissolved.
-DISSOLVE_COLS = ["county_slug", "county", "source", "original_category", "relative_class"]
-
 
 def _drop_empty(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     return gdf[~gdf.geometry.is_empty & gdf.geometry.notna()]
@@ -96,10 +88,7 @@ def _as_layer(gdf: gpd.GeoDataFrame) -> MapLayer:
 
 def _finish(gdf: gpd.GeoDataFrame, tolerance: float = TOLERANCE_REGULATORY) -> MapLayer:
     """Dissolve and simplify a hazard layer."""
-    gdf = gdf[[*(c for c in DISSOLVE_COLS if c in gdf.columns), "geometry"]]
-    gdf = gdf.dissolve(by=[c for c in DISSOLVE_COLS if c in gdf.columns], as_index=False)
-    gdf["geometry"] = gdf.geometry.simplify(tolerance, preserve_topology=True)
-    return _as_layer(_drop_empty(gdf))
+    return _as_layer(finish_hazard_frame(gdf, tolerance))
 
 
 def build_county_boundaries() -> MapLayer:
@@ -126,11 +115,7 @@ def build_fema_nfhl() -> MapLayer:
 
 def build_hidalgo_firm() -> MapLayer:
     g = _read_county("hidalgo", "hcdd1-firm-1981.geojson")
-    zone = g["ZONE_LABEL"] if "ZONE_LABEL" in g.columns else g["ZONE"]
-    g["source"] = "Hidalgo County DD No. 1 digitized 1981 FIRM"
-    g["original_category"] = zone.fillna("").astype(str)
-    g["relative_class"] = [classify_fema_zone(z) for z in g["original_category"]]
-    return _finish(g)
+    return _as_layer(historic_firm_frame(g))
 
 
 def build_twdb(freq: str, chance: str) -> MapLayer:

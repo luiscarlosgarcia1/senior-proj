@@ -15,7 +15,7 @@ def test_layers_grouped_in_order(api_client):
     assert [g["title"] for g in body["groups"]] == ["Flood hazard", "Drainage & flood works", "Evidence of flooding", "Projects"]
     assert [layer["id"] for layer in body["base"]] == ["county-boundaries"]
     hazard = body["groups"][0]["layers"]
-    assert [layer["id"] for layer in hazard] == ["fema-nfhl", "twdb-cursory-1in100", "twdb-cursory-1in500"]
+    assert [layer["id"] for layer in hazard] == ["fema-nfhl", "twdb-cursory-1in100", "twdb-cursory-1in500", "hidalgo-susceptibility-v1"]
     nfhl = hazard[0]
     assert nfhl["title"] == "FEMA effective flood hazard (NFHL)"
     assert nfhl["feature_count"] == 20
@@ -31,6 +31,20 @@ def test_twdb_rows_share_panel_row(api_client):
     assert {layer["row_label"] for layer in twdb} == {"TWDB modeled flood extent"}
     assert twdb[0]["delivery"] == "tiles"
     assert twdb[0]["url"] == "/api/v1/tiles/twdb-cursory-1in100/{z}/{x}/{y}.pbf?v=abc123def456"
+
+
+def test_hidalgo_susceptibility_is_a_distinct_bounded_hazard(api_client):
+    hazard = api_client.get("/api/v1/layers").json()["groups"][0]["layers"]
+    susceptibility = next(layer for layer in hazard if layer["id"] == "hidalgo-susceptibility-v1")
+
+    assert susceptibility["panel_row"] == "hidalgo-susceptibility-v1"
+    assert susceptibility["coverage"] == "Hidalgo County only"
+    assert susceptibility["source"] == "Wayfinder modeled output anchored to TWDB 2025 cursory floodplain"
+    assert susceptibility["parts"] == [
+        {"id": "high", "label": "High", "filter": ["==", "relative_class", "high"], "color": "sev-high"},
+        {"id": "moderate", "label": "Moderate", "filter": ["==", "relative_class", "moderate"], "color": "sev-mod"},
+        {"id": "low", "label": "Low", "filter": ["==", "relative_class", "low"], "color": "sev-low"},
+    ]
 
 
 def test_photo_parts_present(api_client):

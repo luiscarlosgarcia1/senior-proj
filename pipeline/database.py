@@ -89,6 +89,21 @@ TABLES: dict[str, tuple[str, ...]] = {
              etag TEXT NOT NULL                    -- changes whenever the GeoJSON does
            )""",
     ),
+    # The immutable audit record for a published modeled-output candidate.  The
+    # geometry remains in the normal layers tables, while this row makes the
+    # inputs and the exact deterministic run that produced it traceable.
+    "model_runs": (
+        """CREATE TABLE IF NOT EXISTS model_runs (
+             run_id TEXT PRIMARY KEY,
+             fingerprint TEXT NOT NULL UNIQUE,
+             model_version TEXT NOT NULL,
+             county TEXT NOT NULL,
+             inputs_json TEXT NOT NULL,
+             parameters_json TEXT NOT NULL,
+             validation_json TEXT NOT NULL,
+             outcome_json TEXT NOT NULL
+           )""",
+    ),
     # Every flood-type event NOAA's Storm Events Database records for the four
     # counties. source_lon/source_lat are the coordinate as NOAA published it;
     # lon/lat are what the map plots, and are null when NOAA gave no point or

@@ -50,7 +50,7 @@ async function apply(Alpine, map, state) {
   const known = (id) => layers.info(id);
   for (const key of state.off) {
     const [layerId, partId] = key.split(".");
-    if ((known(layerId)?.parts || []).some((part) => part.id === partId)) layers.partsOff[key] = true;
+    if (layers.partsCanBeHidden(layerId) && (known(layerId)?.parts || []).some((part) => part.id === partId)) layers.partsOff[key] = true;
   }
   if (state.county) Alpine.store("app").setCounty(state.county);
   for (const id of state.layers) {

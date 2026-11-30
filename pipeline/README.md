@@ -266,6 +266,19 @@ ponds), parks, wetlands and "otherwise protected areas" are not flood works and
 are left out. GHCN-Daily readings are kept for rain only: nothing reads
 temperature or wind.
 
+**Hidalgo modeled susceptibility.** After the ordinary map-layer build,
+`build_all.py` publishes `hidalgo-modeled-susceptibility` separately. Its v2
+TWDB High, Moderate, and Low classes fill only the white gaps in the displayed
+1981 FIRM coverage within Hidalgo County; all existing historic polygons are
+excluded. To rebuild only this modeled layer, run:
+
+```bash
+uv run --group pipeline python pipeline/publish_hidalgo_susceptibility.py
+```
+
+The frozen FIRM source is a publication mask, not classification or training
+truth. See [the gap-coverage decision](../docs/adr/0002-hidalgo-susceptibility-fills-historic-gaps.md).
+
 **Vector tiles.** A layer whose gzipped GeoJSON is over 1 MB (today the two
 TWDB layers) is also cut into vector tiles, zoom 7 to 14, by GDAL
 (`layer_tiles.py`), and the app serves those instead of the whole file.
