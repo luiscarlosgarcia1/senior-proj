@@ -285,5 +285,8 @@
   "news.page.col.per_nws": "Stories per NWS report",
   "news.page.languages": "{spanish} of {total} stories since 2017 ({share}%) have Spanish headlines.",
   "news.page.caveat": "Correlations are Spearman rank correlations, from -1 to 1, of monthly counts; they show whether two things rise and fall together, not that one causes the other. Stories are matched to a place and a water word by their headline and description; ValleyCentral's and Border Report's headlines are rebuilt from the story's web address and marked so. Every story links to its publisher.",
-  "news.page.tile.stories_sub_county": "Flood, rain and storm stories since 2017, with those about the whole Valley"
+  "news.page.tile.stories_sub_county": "Flood, rain and storm stories since 2017, with those about the whole Valley",
+  "news.atlas.show_more": "Show more stories",
+  "news.atlas.shown": "Showing {shown} of {total}",
+  "news.atlas.rebuilt_note": "{rebuilt} of {stories} headlines here were rebuilt from the story's web address, because this outlet's pages refuse our crawler. They are marked."
 }

@@ -261,9 +261,10 @@ responses at `/docs`:
 | `GET /api/v1/events/{id}/context` | One event's gauge rain, curated reports, NWS reports and news stories |
 | `GET /api/v1/rainfall-records` | The wettest single days at the gauges |
 | `GET /api/v1/reports` | Curated local news and government reports |
-| `GET /api/v1/news` | Water-related news stories and announcements, filterable by county, year, topic (flood, rain, storm, drought, water_system, water) and kind (news, official) |
+| `GET /api/v1/news` | Water-related news stories and announcements, filterable by county, year, topic (flood, rain, storm, drought, water_system, water), kind (news, official) and publisher; a page at a time with `limit` (up to 200) and `offset` |
 | `GET /api/v1/live-signals`, `/api/v1/live-signals.geojson` | Current official alerts and when they were last refreshed |
 | `GET /api/v1/history` | Claims, payments, policies, rain and events, year by year |
+| `GET /api/v1/news/outlets` | Every publisher in the news archive: stories, span, topics, most-named towns, headlines rebuilt from the web address; filter by county |
 | `GET /api/v1/news/insights` | What the news archive shows from 2017 through last month against rain, NWS reports and claims: monthly series and rank correlations, surprising months, busiest days, coverage by county, recurring places, water-service problems by town, Spanish share; filter by county |
 | `GET /api/v1/news/timeline` | Every day from `start` to `end` (at most a month) with that day's stories; filter by county |
 | `GET /api/v1/trends` | Rain by year and month, flood events, NWS reports and news stories per year; filter by county and gauge |

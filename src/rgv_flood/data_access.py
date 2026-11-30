@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
+from collections import Counter
 from datetime import date, timedelta
 
 from rgv_flood.counties import COUNTIES
@@ -312,10 +313,11 @@ def _attach_copies(db: Database, rows: list[dict]) -> None:
 
 
 def news_articles(
-    db: Database, county_slug: str | None = None, year: int | None = None, topic: str | None = None, kind: str | None = None
+    db: Database, county_slug: str | None = None, year: int | None = None, topic: str | None = None, kind: str | None = None,
+    publisher: str | None = None, limit: int = NEWS_LIMIT, offset: int = 0,
 ) -> list[dict]:
-    """Water-related stories and announcements, newest first (at most NEWS_LIMIT), optionally for one county
-    (any story that names it, and the Valley-wide ones), one year, one topic or one kind (news or official)."""
+    """Water-related stories and announcements, newest first, `limit` of them after the first `offset`, optionally
+    for one county (any story that names it, and the Valley-wide ones), year, topic, kind (news or official) or publisher."""
     county, parameters = _news_in(county_slug)
     conditions = [county]
     if year:
@@ -327,12 +329,50 @@ def news_articles(
     if kind:
         conditions.append("kind = :kind")
         parameters["kind"] = kind
+    if publisher:
+        conditions.append("publisher = :publisher")
+        parameters["publisher"] = publisher
     where = f" where {' and '.join(conditions)}"
     return _news_rows(
         db,
-        f"select {NEWS_COLUMNS} from news_articles{where} order by published_at desc, id limit {NEWS_LIMIT}",
-        parameters,
+        f"select {NEWS_COLUMNS} from news_articles{where} order by published_at desc, id limit :limit offset :offset",
+        parameters | {"limit": limit, "offset": offset},
     )
+
+
+OUTLET_TOWNS = 5
+
+
+def news_outlets(db: Database, county_slug: str | None = None) -> list[dict]:
+    """Every publisher in the archive, most stories first: how many stories, from when to when, how many have a
+    headline rebuilt from the web address, how many on each topic, and the towns named first most often."""
+    where, parameters = _news_in(county_slug)
+    try:
+        rows = db.app_rows(
+            f"select publisher, published_at, topics, city, headline_from from news_articles where {where}", parameters
+        )
+    except sqlite3.OperationalError as error:
+        if "no such table" not in str(error):
+            raise
+        return []
+    by_publisher: dict[str, list[dict]] = {}
+    for row in rows:
+        by_publisher.setdefault(row["publisher"], []).append(row)
+    outlets = []
+    for publisher, stories in by_publisher.items():
+        days = [story["published_at"][:10] for story in stories]
+        topics = Counter(topic for story in stories for topic in story["topics"].split(",") if topic)
+        towns = Counter(story["city"] for story in stories if story["city"])
+        outlets.append({
+            "publisher": publisher,
+            "stories": len(stories),
+            "first": min(days),
+            "last": max(days),
+            "rebuilt_headlines": sum(story["headline_from"] == "address" for story in stories),
+            "topics": dict(sorted(topics.items())),
+            "towns": [{"name": name, "stories": n} for name, n in sorted(towns.items(), key=lambda t: (-t[1], t[0]))[:OUTLET_TOWNS]],
+        })
+    return sorted(outlets, key=lambda outlet: (-outlet["stories"], outlet["publisher"]))
 
 
 def news_near_event(db: Database, event: dict) -> list[dict]:

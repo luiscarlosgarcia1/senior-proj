@@ -8,7 +8,13 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from rgv_flood import data_access
-from rgv_flood.api.models import County, NewsArticle, NewsInsights, NewsTimelineDay
+from rgv_flood.api.models import (
+    County,
+    NewsArticle,
+    NewsInsights,
+    NewsOutlet,
+    NewsTimelineDay,
+)
 from rgv_flood.caching import conditional_json
 from rgv_flood.db import Db
 
@@ -24,9 +30,19 @@ def news(
     year: Annotated[int | None, Query(ge=1990, le=2100)] = None,
     topic: Literal["flood", "rain", "storm", "drought", "water_system", "water"] | None = None,
     kind: Literal["news", "official"] | None = None,
+    publisher: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=data_access.NEWS_LIMIT)] = data_access.NEWS_LIMIT,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    rows = data_access.news_articles(db, county, year, topic, kind)
+    """Stories newest first, a page at a time (`limit` of them after the first `offset`)."""
+    rows = data_access.news_articles(db, county, year, topic, kind, publisher, limit, offset)
     return conditional_json(request, [NewsArticle(**row) for row in rows], MAX_AGE)
+
+
+@router.get("/news/outlets", response_model=list[NewsOutlet])
+def news_outlets(request: Request, db: Db, county: County | None = None):
+    """Every publisher in the archive with its counts, span, topics and most-named towns."""
+    return conditional_json(request, [NewsOutlet(**row) for row in data_access.news_outlets(db, county)], MAX_AGE)
 
 
 @router.get("/news/insights", response_model=NewsInsights)

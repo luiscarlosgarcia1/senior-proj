@@ -427,6 +427,21 @@ class NewsInsights(BaseModel):
     languages: NewsLanguages
 
 
+class OutletTown(BaseModel):
+    name: str
+    stories: int
+
+
+class NewsOutlet(BaseModel):
+    publisher: str
+    stories: int
+    first: str
+    last: str
+    rebuilt_headlines: int  # stories whose headline was rebuilt from the web address
+    topics: dict[str, int]
+    towns: list[OutletTown]
+
+
 class NewsTimelineDay(BaseModel):
     date: str
     stories: list[NewsArticle]
