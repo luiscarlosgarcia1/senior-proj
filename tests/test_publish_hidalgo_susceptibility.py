@@ -25,7 +25,7 @@ def test_publish_persists_standard_layer_source_and_successful_run(tmp_path):
 
     with open_database(database) as connection:
         layer = connection.execute(
-            "select delivery, feature_count, geojson_gzip, vintage from layers where id = ?",
+            "select position, delivery, feature_count, geojson_gzip, vintage from layers where id = ?",
             (LAYER_ID,),
         ).fetchone()
         source = connection.execute(
@@ -36,8 +36,8 @@ def test_publish_persists_standard_layer_source_and_successful_run(tmp_path):
             "select run_id, outcome_json from model_runs"
         ).fetchone()
 
-    assert layer[:2] == ("geojson", 3)
-    features = json.loads(gzip.decompress(layer[2]))["features"]
+    assert layer[:3] == (5, "geojson", 3)
+    features = json.loads(gzip.decompress(layer[3]))["features"]
     assert {feature["properties"]["relative_class"] for feature in features} == {
         "high",
         "moderate",
@@ -53,7 +53,7 @@ def test_publish_persists_standard_layer_source_and_successful_run(tmp_path):
         for feature in features
     )
     assert (
-        layer[3]
+        layer[4]
         == f"{candidate.audit.model_version}; run {candidate.audit.run_id}; TWDB 2025 inputs"
     )
     assert source[0] == "Wayfinder (TWDB-anchored modeled output)"

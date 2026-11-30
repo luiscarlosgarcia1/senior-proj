@@ -124,7 +124,10 @@ def _layer_row(geojson: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     delivery = layer_tiles.delivery_for(len(compressed))
     layer = {
         "id": LAYER_ID,
-        "position": 4,
+        # The two TWDB frequency rows occupy positions 3 and 4 and must stay
+        # consecutive so the sidebar can render their shared row. Keep this
+        # modeled layer in the next unique slot.
+        "position": 5,
         "title": "Hidalgo modeled flood susceptibility (v2)",
         "description": "A TWDB-anchored classification filling only the gaps in Hidalgo historic flood zones (1981 FIRM), derived from the 1% and 0.2% modeled extents.",
         "source": "Wayfinder modeled output anchored to TWDB 2025 cursory floodplain",

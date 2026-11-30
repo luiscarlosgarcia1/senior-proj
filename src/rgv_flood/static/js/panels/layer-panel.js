@@ -16,6 +16,9 @@ import { TOKENS } from "../map/styles.js";
 const swatchClass = (legend) => `sw sw-${legend.shape}`;
 const swatchStyle = (legend) => `--sw: var(${TOKENS[legend.color] || TOKENS.nfhl})`;
 
+const hazardOrder = ["fema-nfhl", "hidalgo-firm-1981", "hidalgo-modeled-susceptibility", "hidalgo-susceptibility-v1", "twdb"];
+const modeledZoneRows = new Set(["hidalgo-modeled-susceptibility", "hidalgo-susceptibility-v1"]);
+
 /** Rows of a group: consecutive layers with the same panel_row become one row. */
 function rowsOf(group) {
   const rows = [];
@@ -24,8 +27,18 @@ function rowsOf(group) {
     if (last && last.id === layer.panel_row) last.layers.push(layer);
     else rows.push({ id: layer.panel_row, label: layer.row_label, layers: [layer], group: group.id });
   }
+  if (group.id === "hazard") {
+    rows.sort((a, b) => {
+      const rank = (row) => {
+        const index = hazardOrder.indexOf(row.id);
+        return index === -1 ? hazardOrder.length : index;
+      };
+      return rank(a) - rank(b);
+    });
+  }
   return rows.map((row) => ({
     ...row,
+    label: modeledZoneRows.has(row.id) ? "Hidalgo modeled flood zones" : row.label,
     count: row.layers.reduce((sum, layer) => sum + (layer.feature_count || 0), 0),
     legend: row.layers[0].legend,
   }));
@@ -50,6 +63,9 @@ document.addEventListener("alpine:init", () => {
     },
     info(id) {
       return this.rows.flatMap((row) => row.layers).find((layer) => layer.id === id);
+    },
+    partsCanBeHidden(id) {
+      return !modeledZoneRows.has(this.info(id)?.panel_row);
     },
     loaded: false,
     setLayer: (info, on) => setLayer(info, on), // for the shareable link
@@ -128,6 +144,7 @@ document.addEventListener("alpine:init", () => {
           { id: layer.id, label: layer.short_label, layer, swatch: { shape: "poly", color: layer.legend.color } }));
       }
       const layer = this.row.layers[0];
+      if (!store().partsCanBeHidden(layer.id)) return [];
       return (layer.parts || []).map((part) => (
         { id: part.id, label: part.label, layer, part, swatch: { shape: "dot", color: part.color || layer.legend.color } }));
     },

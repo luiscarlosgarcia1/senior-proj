@@ -17,6 +17,17 @@ def test_map_loads_without_console_errors(map_page, console_errors):
     assert console_errors == []
 
 
+def test_hazard_sidebar_orders_and_names_modeled_zones(map_page):
+    page = map_page()
+
+    rows = page.locator('[data-group="hazard"] [data-row]')
+    expect(rows).to_have_count(3)
+    assert rows.evaluate_all("rows => rows.map(row => row.dataset.row)") == [
+        "fema-nfhl", "hidalgo-susceptibility-v1", "twdb",
+    ]
+    expect(rows.nth(1)).to_contain_text("Hidalgo modeled flood zones")
+
+
 def test_group_checkbox_toggles_all_and_shows_indeterminate(map_page):
     page = map_page()
     group = page.locator('[data-group="hazard"] input[type=checkbox]').first
@@ -67,10 +78,7 @@ def test_susceptibility_is_a_separate_severity_hazard_with_bounded_source_card(m
     expect(row).not_to_be_checked()
     row.check()
     wait_js(page, LAYER.format("lyr-hidalgo-susceptibility-v1-fill"))
-    expect(page.locator('[data-row="hidalgo-susceptibility-v1"] [data-sub]')).to_have_count(3)
-    expect(page.locator('[data-row="hidalgo-susceptibility-v1"]')).to_contain_text("High")
-    expect(page.locator('[data-row="hidalgo-susceptibility-v1"]')).to_contain_text("Moderate")
-    expect(page.locator('[data-row="hidalgo-susceptibility-v1"]')).to_contain_text("Low")
+    expect(page.locator('[data-row="hidalgo-susceptibility-v1"] [data-sub]')).to_have_count(0)
     high, moderate, low, uncategorized = _tokens(page, "--sev-high", "--sev-mod", "--sev-low", "--sev-unc")
     assert page.evaluate("window.__rgvMap.getPaintProperty('lyr-hidalgo-susceptibility-v1-fill', 'fill-color')") == [
         "match", ["get", "relative_class"],
@@ -89,28 +97,6 @@ def test_susceptibility_is_a_separate_severity_hazard_with_bounded_source_card(m
     expect(details).to_contain_text("certification")
     expect(details).to_contain_text("routing tool")
     expect(details).to_contain_text("insurance decision")
-
-
-def test_susceptibility_part_toggle_keeps_the_other_tile_classes_visible(map_page):
-    page = map_page()
-    _row(page, "hidalgo-susceptibility-v1").check()
-    wait_js(page, "window.__rgvMap.getSource('src-hidalgo-susceptibility-v1')?.type === 'vector'")
-
-    page.locator('[data-row="hidalgo-susceptibility-v1"] [data-sub="high"] input').uncheck()
-
-    expected = [
-        "all",
-        ["in", ["geometry-type"], ["literal", ["Polygon", "MultiPolygon"]]],
-        ["any", ["==", ["get", "relative_class"], "moderate"], ["==", ["get", "relative_class"], "low"]],
-    ]
-    assert page.evaluate("window.__rgvMap.getFilter('lyr-hidalgo-susceptibility-v1-fill')") == expected
-    classes = wait_js(page, """() => {
-      const classes = window.__rgvMap.queryRenderedFeatures({
-        layers: ['lyr-hidalgo-susceptibility-v1-fill'],
-      }).map((feature) => feature.properties.relative_class);
-      return classes.includes('moderate') && classes.includes('low') && !classes.includes('high') ? classes : null;
-    }""")
-    assert set(classes) == {"moderate", "low"}
 
 
 def test_sub_option_turns_one_layer_off(map_page):
