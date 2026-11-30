@@ -16,7 +16,8 @@ data files are generated along the way. Steps, in order:
                         the state flood plan, city drainage, Overture bridges,
                         the Hidalgo drainage district's layers, NWS flood
                         reports, FEMA insurance claims by census tract)
-  5. Hidalgo susceptibility v1, rebuilt from its frozen TWDB-anchored inputs
+  5. Hidalgo susceptibility v2, filling historic FIRM coverage gaps from
+                        its frozen TWDB-anchored inputs
                         after ordinary layers replace their shared tables
 
 Then the database is compacted, so space freed by rows a step dropped is given

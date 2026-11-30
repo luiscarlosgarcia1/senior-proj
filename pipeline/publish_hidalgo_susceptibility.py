@@ -21,7 +21,6 @@ from hidalgo_susceptibility import (
     MODEL_VERSION,
     SusceptibilityCandidate,
     build_hidalgo_susceptibility_candidate,
-    frozen_hidalgo_inputs,
 )
 from modeled_output import (
     ModeledLayerPublication,
@@ -29,6 +28,7 @@ from modeled_output import (
     publish_modeled_output,
 )
 from paths import DATABASE
+from susceptibility_inputs import frozen_hidalgo_inputs
 
 # The map-facing layer identity is stable across model versions.  The model
 # version belongs in its title, audit, and per-feature provenance instead.
@@ -126,11 +126,11 @@ def _layer_row(geojson: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         "id": LAYER_ID,
         "position": 4,
         "title": "Hidalgo modeled flood susceptibility (v2)",
-        "description": "A county-wide, TWDB-anchored classification derived from the 1% and 0.2% modeled extents.",
+        "description": "A TWDB-anchored classification filling only the gaps in Hidalgo historic flood zones (1981 FIRM), derived from the 1% and 0.2% modeled extents.",
         "source": "Wayfinder modeled output anchored to TWDB 2025 cursory floodplain",
         "vintage": "v2; TWDB 2025 inputs",
         "hazard_type": "modeled flood susceptibility (non-regulatory)",
-        "coverage": "Hidalgo County only",
+        "coverage": "Hidalgo County historic FIRM coverage gaps only",
         "limitation": "A planning-context classification, not a property-level flood determination, flood-depth estimate, annual-probability update, certification, routing tool, or insurance decision.",
         "source_url": SOURCE_URL,
         "visualizations_json": "[]",
@@ -184,7 +184,7 @@ def modeled_publication(candidate: SusceptibilityCandidate) -> ModeledLayerPubli
     geojson = _canonical_geojson(candidate)
     layer, tiles = _layer_row(geojson)
     # The source card is the reader-facing provenance surface. Keep the
-    # deterministic successful run visible there alongside the v1 and TWDB
+    # deterministic successful run visible there alongside the v2 and TWDB
     # input vintage, rather than requiring a property-level interpretation.
     layer["vintage"] = (
         f"{candidate.audit.model_version}; run {candidate.audit.run_id}; TWDB 2025 inputs"
@@ -196,7 +196,7 @@ def modeled_publication(candidate: SusceptibilityCandidate) -> ModeledLayerPubli
         "url": SOURCE_URL,
         "retrieved_at": None,
         "record_count": layer["feature_count"],
-        "notes": f"Modeled Hidalgo output; model version {candidate.audit.model_version}; successful model run {candidate.audit.run_id}; classification inputs are TWDB 2025 cursory extents.",
+        "notes": f"Modeled Hidalgo output; model version {candidate.audit.model_version}; successful model run {candidate.audit.run_id}; classification inputs are TWDB 2025 cursory extents; the displayed 1981 FIRM coverage is used only to mask publication to its gaps.",
     }
     return ModeledLayerPublication(
         audit=candidate.audit, layer=layer, source=source, tiles=tiles

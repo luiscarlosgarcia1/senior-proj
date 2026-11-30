@@ -8,7 +8,6 @@ import pytest
 from database import open_database
 from hidalgo_susceptibility import (
     build_hidalgo_susceptibility_candidate,
-    frozen_hidalgo_inputs,
 )
 from modeled_output import ModelRunAudit, PublicationError
 from publish_hidalgo_susceptibility import (
@@ -16,6 +15,7 @@ from publish_hidalgo_susceptibility import (
     modeled_publication,
     publish_hidalgo_susceptibility,
 )
+from susceptibility_inputs import frozen_hidalgo_inputs
 
 
 def test_publish_persists_standard_layer_source_and_successful_run(tmp_path):

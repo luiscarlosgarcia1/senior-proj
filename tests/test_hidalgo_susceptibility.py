@@ -5,16 +5,20 @@ import json
 from dataclasses import replace
 
 import pytest
+from build_layers import build_hidalgo_firm
 from hidalgo_susceptibility import (
+    build_hidalgo_susceptibility_candidate,
+)
+from shapely.geometry import shape
+from shapely.ops import unary_union
+from susceptibility_inputs import (
     SOURCE_CONTRACT_KEY,
     TWDB_ONE_PERCENT_SOURCE,
     TWDB_POINT_TWO_PERCENT_SOURCE,
     CandidateValidationError,
     _stamp_source_contract,
-    build_hidalgo_susceptibility_candidate,
     frozen_hidalgo_inputs,
 )
-from shapely.geometry import shape
 
 
 def _feature_collection(*polygons):
@@ -81,7 +85,7 @@ def test_frozen_inputs_build_a_budgeted_generalized_partition_with_recorded_drif
     )
 
 
-def test_candidate_has_disjoint_hidalgo_wide_high_moderate_and_low_classes():
+def test_candidate_fills_only_displayed_historic_firm_gaps_with_disjoint_classes():
     candidate = build_hidalgo_susceptibility_candidate(_inputs())
     features = candidate.geojson["features"]
     assert [feature["properties"]["relative_class"] for feature in features] == [
@@ -96,7 +100,16 @@ def test_candidate_has_disjoint_hidalgo_wide_high_moderate_and_low_classes():
         for second in geometries[index + 1 :]
     )
     boundary = shape(_inputs().boundary["features"][0]["geometry"])
-    assert sum(geometry.area for geometry in geometries) == pytest.approx(boundary.area)
+    # Use the actual map-layer builder as an independent coverage reference.
+    historic_features = json.loads(build_hidalgo_firm().geojson)["features"]
+    historic = unary_union([shape(f["geometry"]) for f in historic_features])
+    coverage = unary_union(geometries)
+    assert coverage.intersection(historic).area <= 1e-12
+    assert coverage.symmetric_difference(boundary.difference(historic)).area <= 1e-12
+    assert coverage.area < boundary.area
+    assert "historic_firm_gap_mask" in candidate.audit.inputs
+    assert candidate.audit.parameters["publication_scope"] == "historic FIRM coverage gaps only"
+    assert candidate.validation["publication_scope"]["gap_area"] == pytest.approx(coverage.area)
 
 
 def test_same_frozen_inputs_have_the_same_candidate_and_run_identity():
@@ -133,6 +146,7 @@ def test_frozen_loader_rejects_altered_seed_payload(tmp_path):
     source_dir = tmp_path / "hidalgo"
     source_dir.mkdir()
     filenames = {
+        "hcdd1-firm-1981.geojson": pristine.historic_firm,
         "boundary.geojson": pristine.boundary,
         "twdb-cursory-1in100.geojson": pristine.one_percent_extent,
         "twdb-cursory-1in500.geojson": pristine.point_two_percent_extent,
