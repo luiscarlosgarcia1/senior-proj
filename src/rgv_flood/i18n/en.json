@@ -282,6 +282,8 @@
   "news.find.card.per_nws": "Stories per NWS report",
   "news.find.span": "{first} to {last}",
   "news.find.n_stories": "{n} stories",
+  "news.find.all_months": "All months",
+  "news.find.all_years": "All years",
   "news.find.periods_months": "Months",
   "news.find.periods_years": "Years",
   "news.find.previous": "Previous",

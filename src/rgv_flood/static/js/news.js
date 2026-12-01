@@ -1,7 +1,7 @@
 /* Water in the news: find stories. Filters (a rail on a wide screen, a sheet on a phone) narrow the story list, the
- * bars above it and the other tabs. The list shows one month (or year) at a time, a tab each. The filters live in the
- * page's address, so a view can be shared and Back steps through it. Every count comes from the server, over the whole
- * archive. Data: /api/v1/news/explore and /api/v1/news/patterns. */
+ * bars above it and the other tabs. The list shows every story that matches, or one month (or year) from its tab. The
+ * filters live in the page's address, so a view can be shared and Back steps through it. Every count comes from the
+ * server, over the whole archive. Data: /api/v1/news/explore and /api/v1/news/patterns. */
 
 import { getJson, isAbort } from "./api.js";
 import { MONTHS, baseLayout, capitalized, drawChart, token } from "./charts.js";
@@ -98,7 +98,7 @@ document.addEventListener("alpine:init", () => {
       if (this.tab !== "stories") this.loadPatterns();
       try {
         const body = await getJson("news/explore", {
-          ...request(this.filters), group: this.byMonth ? "month" : "year", period: this.period, limit: PAGE, offset: this.page * PAGE,
+          ...request(this.filters), group: this.period ? (this.byMonth ? "month" : "year") : null, period: this.period, limit: PAGE, offset: this.page * PAGE,
         });
         if (mine !== asked) return;
         this.stories = body.stories;
@@ -148,7 +148,7 @@ document.addEventListener("alpine:init", () => {
     commit(filters, replace = false) {
       clearTimeout(typing);
       this.filters = filters;
-      this.period = ""; // the newest period of the new set
+      this.period = ""; // all of the new set
       this.page = 0;
       const address = writeAddress(filters, this.tab);
       if (replace) history.replaceState(null, "", address);
@@ -316,12 +316,16 @@ document.addEventListener("alpine:init", () => {
     },
 
     // ---- the stories
-    /** The tabs: every period that has stories, newest first. */
+    /** The tabs: all of them, then every period that has stories. Months run January first and carry no count (beside
+     * a month's name a number reads as a date); years run newest first. */
     get periods() {
-      return this.bars.filter((bar) => bar.stories).reverse().map((bar) => ({
-        key: bar.key, id: `period-${bar.key}`, count: bar.stories.toLocaleString(),
+      const tabs = this.bars.filter((bar) => bar.stories).map((bar) => ({
+        key: bar.key, id: `period-${bar.key}`, count: this.byMonth ? "" : bar.stories.toLocaleString(),
         label: this.filters.year.length === 1 ? bar.label.slice(0, 3) : bar.label,
       }));
+      if (!this.byMonth) tabs.reverse();
+      const all = t(this.byMonth ? "news.find.all_months" : "news.find.all_years");
+      return [{ key: "", id: "period-all", label: all, count: "" }, ...tabs];
     },
     get periodsLabel() {
       return t(this.byMonth ? "news.find.periods_months" : "news.find.periods_years");
@@ -339,14 +343,14 @@ document.addEventListener("alpine:init", () => {
     stepPeriod(step) {
       const keys = this.periods.map((p) => p.key);
       const next = keys[(keys.indexOf(this.period) + step + keys.length) % keys.length];
-      if (!next) return;
+      if (next === undefined) return; // "" is the tab for all of them
       this.showPeriod(next);
-      this.$nextTick(() => document.getElementById(`period-${next}`)?.focus());
+      this.$nextTick(() => document.getElementById(`period-${next || "all"}`)?.focus());
     },
     /** Bring the picked tab into the strip's view, without moving the page. */
     showPickedTab() {
       const strip = this.$root.querySelector("[data-periods]");
-      const picked = document.getElementById(`period-${this.period}`);
+      const picked = document.getElementById(`period-${this.period || "all"}`);
       if (strip && picked) strip.scrollLeft = picked.offsetLeft - strip.offsetLeft - (strip.clientWidth - picked.offsetWidth) / 2;
     },
     get pages() {
@@ -409,7 +413,7 @@ document.addEventListener("alpine:init", () => {
       const oneYear = this.byMonth && this.filters.year.length === 1;
       const letters = element.clientWidth < 480;
       const tick = (bar) => (oneYear ? MONTHS[Number(bar.key.slice(5)) - 1].slice(0, letters ? 1 : 3) : bar.label);
-      const faded = (bar) => bar.key !== this.period;
+      const faded = (bar) => this.period !== "" && bar.key !== this.period;
       drawChart(element, [{
         type: "bar", x: bars.map((b) => b.key), y: bars.map((b) => b.stories), customdata: bars.map((b) => b.label),
         marker: { color: token("--c-photos"), opacity: bars.map((b) => (faded(b) ? 0.35 : 1)) },

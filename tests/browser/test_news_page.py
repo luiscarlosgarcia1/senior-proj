@@ -77,7 +77,7 @@ def test_on_a_phone_a_chip_removes_its_filter(page, live_server):
 def test_clear_all_removes_every_filter(page, live_server):
     _open(page, live_server, "?kind=news")
     page.locator("[data-clear-all]").click()
-    expect(page.locator("[data-periods] button")).to_have_count(2)
+    expect(page.locator("[data-periods] button")).to_have_count(3)  # all years, and the two with stories
     expect(page.locator("[data-clear-all]")).not_to_be_visible()
 
 
@@ -88,26 +88,30 @@ def test_search_waits_for_a_pause_and_adds_one_step_to_back(page, live_server):
     expect(page.locator("[data-story]")).to_have_count(1)
     expect(page).to_have_url(f"{live_server}/news?q=weslaco")
     page.go_back()
-    expect(page.locator("[data-story]")).to_have_count(2)
+    expect(page.locator("[data-story]")).to_have_count(3)
     expect(page.locator("[data-search]")).to_have_value("")
 
 
 def test_each_period_is_a_tab_and_back_returns_to_the_last_one(page, live_server):
     _open(page, live_server, "?tab=stories")
     tabs = page.locator("[data-periods] button")
-    expect(tabs).to_have_text(["2020 2", "2018 1"])
-    expect(page.locator("[data-story]")).to_have_count(2)  # the newest year only, not one long page
+    expect(tabs).to_have_text(["All years", "2020 2", "2018 1"])
+    expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
+    expect(page.locator("[data-story]")).to_have_count(3)  # everything, until a period is picked
 
-    tabs.nth(1).click()
+    tabs.nth(2).click()
     expect(page.locator("[data-story]")).to_have_count(1)
-    expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
+    expect(tabs.nth(2)).to_have_attribute("aria-selected", "true")
     expect(page).to_have_url(f"{live_server}/news?tab=stories&period=2018")
     page.go_back()
-    expect(page.locator("[data-story]")).to_have_count(2)
+    expect(page.locator("[data-story]")).to_have_count(3)
 
     tabs.nth(0).focus()
     page.keyboard.press("ArrowRight")
-    expect(page.locator("[data-story]")).to_have_count(1)
+    expect(page.locator("[data-story]")).to_have_count(2)
+    page.keyboard.press("ArrowLeft")  # and back round to all of them
+    expect(page.locator("[data-story]")).to_have_count(3)
+    expect(page).to_have_url(f"{live_server}/news?tab=stories")
 
 
 def test_clicking_a_bar_opens_its_tab(page, live_server):
@@ -120,10 +124,26 @@ def test_clicking_a_bar_opens_its_tab(page, live_server):
     expect(page.locator("[data-story]")).to_have_count(1)
 
 
-def test_one_year_has_a_tab_for_each_month(page, live_server):
+def test_one_year_starts_at_all_months_with_the_months_in_calendar_order(page, live_server, archive):
+    columns = [row[1] for row in archive("pragma table_info(news_articles)")]
+    february = {"id": "'february'", "source_url": "'https://more.test/february'", "published_at": "'2020-02-10T12:00:00Z'"}
+    archive(f"insert into news_articles select {', '.join(february.get(c, c) for c in columns)} from news_articles where id = 'news-1'")
     _open(page, live_server, "?year=2020")
+    tabs = page.locator("[data-periods] button")
 
-    expect(page.locator("[data-periods] button")).to_have_text(["Jul 2"])
+    # month names only: a count beside one reads as a date
+    expect(tabs).to_have_text(["All months", "Feb", "Jul"])
+    expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
+    expect(page.locator("[data-story]")).to_have_count(3)
+    # no month is picked, so no bar is faded
+    wait_js(page, "document.querySelector('[data-bars].js-plotly-plot')?.data[0].marker.opacity.every((o) => o === 1)")
+
+    tabs.nth(1).click()
+    expect(page.locator("[data-story]")).to_have_count(1)
+    expect(page).to_have_url(f"{live_server}/news?year=2020&period=2020-02")
+    tabs.nth(0).click()
+    expect(page.locator("[data-story]")).to_have_count(3)
+    expect(page).to_have_url(f"{live_server}/news?year=2020")
 
 
 def test_nothing_matching_names_the_filters_and_offers_a_way_out(page, live_server):
@@ -198,7 +218,7 @@ def test_on_a_phone_the_sheet_changes_nothing_until_show(page, live_server):
     sheet.locator("label", has_text="Storm").click()
     expect(sheet.locator("[data-apply]")).to_have_text("Show 1 stories")
     page.keyboard.press("Escape")  # discards
-    expect(page.locator("[data-story]")).to_have_count(2)
+    expect(page.locator("[data-story]")).to_have_count(3)
 
     page.locator("[data-open-filters]").click()
     expect(sheet.locator("label", has_text="Storm").locator("input")).not_to_be_checked()
