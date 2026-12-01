@@ -161,10 +161,11 @@ def test_news_page_renders_and_every_page_links_to_it(api_client):
 
 
 def test_the_news_comes_before_claims_in_the_navigation(api_client):
-    for nav in re.findall(r"<nav.*?</nav>", api_client.get("/map").text, re.DOTALL):  # the header's and the phone's bottom bar
+    for nav in re.findall(r"<nav.*?</nav>", api_client.get("/map").text, re.DOTALL):  # the header's, and the phone's bottom bar
         links = re.findall(r'<a href="(/news|/claims)"', nav)
         assert links in ([], ["/news", "/claims"])
-    assert api_client.get("/map").text.count('<a href="/news"') >= 2
+    bottom_bar = re.search(r"<nav[^>]*data-bottom-nav.*?</nav>", api_client.get("/map").text, re.DOTALL).group(0)
+    assert "<a " not in bottom_bar  # it only switches the map's own views
 
 
 def test_news_page_renders_before_build(make_client, tmp_path):

@@ -1,7 +1,7 @@
-{# Below the lg breakpoint: search and county get their own full-width header row. #}
+{# Below the xl breakpoint: search and county get their own full-width header row. #}
 {% from "components/county_select.html" import county_select %}
 {% from "components/search_box.html" import search_box %}
-<div class="flex gap-2 px-3 pb-2.5 lg:hidden">
+<div data-phone-search class="flex gap-2 px-3 pb-2.5 xl:hidden">
   {{ search_box(phone=True) }}
   {{ county_select("phone", size="lg") }}
 </div>

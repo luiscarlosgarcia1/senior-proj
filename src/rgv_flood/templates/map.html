@@ -8,17 +8,17 @@
   {% include "components/header.html" %}
   {% if not data_ready %}{% include "components/no_data.html" %}{% endif %}
   <div class="flex min-h-0 flex-1" id="map-page">
-    <aside class="flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-panel lg:w-72" x-data="layerPanel" data-view="layers"
+    <aside class="flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-panel desk:w-72" x-data="layerPanel" data-view="layers"
            x-bind:data-active="$store.app.view === 'layers'">
       {% include "components/layer_panel.html" %}
-      <div class="border-t border-line p-3 lg:hidden" x-data="bottomNav">
+      <div data-filters-footer class="border-t border-line p-3 desk:hidden" x-data="bottomNav">
         <button type="button" class="h-11 w-full rounded-lg border border-line2 bg-panel2 font-medium" data-view="map" data-close-filters
                 x-on:click="show()">{{ t("mobile.show_map") }}</button>
       </div>
     </aside>
     <main class="relative min-w-0 flex-1" data-view="map" data-active="true" x-data x-bind:data-active="$store.app.view === 'map'">
       <h1 class="sr-only">{{ t("nav.map") }}</h1>
-      <div class="absolute right-2.5 top-2.5 z-10 lg:hidden" x-data="bottomNav">
+      <div class="safe-right absolute top-2.5 z-10 desk:hidden" x-data="bottomNav">
         <button type="button" class="flex h-11 items-center gap-2 rounded-lg border border-line2 bg-panel px-4 font-medium shadow-2"
                 data-view="layers" data-open-filters x-on:click="show()">
           <span aria-hidden="true">☰</span>{{ t("mobile.filters") }}
@@ -35,8 +35,8 @@
       {% include "components/source_details.html" %}
       {% include "components/popup.html" %}
     </main>
-    <aside id="live-alert-panel" class="block min-h-0 w-full shrink-0 overflow-auto border-l border-line bg-panel lg:w-[344px]" data-view="events"
-           x-data x-bind:data-active="$store.app.view === 'events'" x-bind:class="{ 'lg:hidden': !$store.app.alertsPanelOpen }">
+    <aside id="live-alert-panel" class="block min-h-0 w-full shrink-0 overflow-auto border-l border-line bg-panel desk:w-72 lg:w-[344px]" data-view="events"
+           x-data x-bind:data-active="$store.app.view === 'events'" x-bind:class="{ 'desk:hidden': !$store.app.alertsPanelOpen }">
       {% include "components/side_panel.html" %}
     </aside>
   </div>

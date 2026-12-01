@@ -2,7 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>{% block title %}{{ t("app.title") }}{% endblock %}</title>
   <script>{{ theme_bootstrap | safe }}</script>
   <script type="importmap">{{ import_map | safe }}</script>
@@ -18,7 +18,7 @@
   {% block page %}
     {% include "components/header.html" %}
     {% if not data_ready %}{% include "components/no_data.html" %}{% endif %}
-    {% block content %}{% endblock %}
+    <div class="safe-x">{% block content %}{% endblock %}</div>
   {% endblock %}
   {% if chat_enabled %}{% include "components/chat_box.html" %}{% endif %}
   {% block scripts %}{% endblock %}

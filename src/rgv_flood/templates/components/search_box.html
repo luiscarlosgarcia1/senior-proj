@@ -1,6 +1,6 @@
 {# Address search. `phone` makes it the full-width box of the phone header row. #}
 {% macro search_box(phone=False) -%}
-<div class="relative {{ 'min-w-0 flex-1' if phone else 'hidden lg:block' }}" x-data="searchBox" x-on:click.outside="close()" data-search>
+<div class="relative {{ 'min-w-0 flex-1' if phone else 'hidden xl:block' }}" x-data="searchBox" x-on:click.outside="close()" data-search>
   <div class="flex items-center gap-2 border border-line bg-bg px-2.5 {{ 'h-11 rounded-lg px-3' if phone else 'h-8 w-[340px] rounded-md' }}">
     <span class="text-muted" aria-hidden="true">⌕</span>
     <input x-ref="input" type="search" class="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"

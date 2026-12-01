@@ -1,45 +1,45 @@
 {# The page header: logo, county, search (map page), navigation, theme, live-alert pill. #}
 {% from "components/county_select.html" import county_select %}
 {% from "components/search_box.html" import search_box %}
-<header class="relative z-[1100] flex shrink-0 flex-col border-b border-line bg-panel shadow-1">
-  <div class="flex h-14 items-center gap-4 px-4">
-    <a href="/" class="flex items-center no-underline lg:min-w-[256px]">
+<header class="safe-x relative z-[1100] flex shrink-0 flex-col border-b border-line bg-panel shadow-1">
+  {# upright phones: the title, then the links on a row of their own; wider screens: one row #}
+  <div class="flex flex-wrap items-center gap-x-4 px-4 lg:h-14 lg:flex-nowrap">
+    <a href="/" class="flex items-center no-underline h-11 whitespace-nowrap sm:h-12 lg:h-auto xl:min-w-[256px]">
       <span class="text-md font-semibold">{{ t("app.title") }}</span>
     </a>
     {% if nav_active == "map" %}
-      <div class="hidden lg:block">{{ county_select("header") }}</div>
+      <div class="hidden xl:block">{{ county_select("header") }}</div>
       {{ search_box() }}
     {% endif %}
     <div class="flex-1"></div>
-    {# on a phone the map page already has these links in its bottom bar #}
-    <nav class="{{ 'hidden lg:flex' if nav_active == 'map' else 'flex' }} self-stretch" aria-label="{{ t('nav.label') }}">
-      <a href="/map" class="flex items-center px-3 font-medium no-underline {{ 'nav-active' if nav_active == 'map' else 'text-muted hover:text-ink' }}"
+    <nav class="order-last -mx-4 grid h-11 w-[calc(100%+2rem)] grid-cols-4 sm:order-none sm:mx-0 sm:flex sm:h-12 sm:w-auto lg:h-auto lg:self-stretch" aria-label="{{ t('nav.label') }}">
+      <a href="/map" class="flex items-center justify-center px-3 font-medium no-underline {{ 'nav-active' if nav_active == 'map' else 'text-muted hover:text-ink' }}"
          {% if nav_active == "map" %}aria-current="page"{% endif %}>
-        <span class="hidden sm:inline">{{ t("nav.map") }}</span><span class="sm:hidden">{{ t("mobile.map") }}</span>
+        <span class="hidden xl:inline">{{ t("nav.map") }}</span><span class="xl:hidden">{{ t("mobile.map") }}</span>
       </a>
-      <a href="/news" class="flex items-center px-3 font-medium no-underline {{ 'nav-active' if nav_active == 'news' else 'text-muted hover:text-ink' }}"
+      <a href="/news" class="flex items-center justify-center px-3 font-medium no-underline {{ 'nav-active' if nav_active == 'news' else 'text-muted hover:text-ink' }}"
          {% if nav_active == "news" %}aria-current="page"{% endif %}>
-        <span class="hidden sm:inline">{{ t("nav.news") }}</span><span class="sm:hidden">{{ t("nav.news_short") }}</span>
+        <span class="hidden xl:inline">{{ t("nav.news") }}</span><span class="xl:hidden">{{ t("nav.news_short") }}</span>
       </a>
-      <a href="/claims" class="flex items-center px-3 font-medium no-underline {{ 'nav-active' if nav_active == 'claims' else 'text-muted hover:text-ink' }}"
+      <a href="/claims" class="flex items-center justify-center px-3 font-medium no-underline {{ 'nav-active' if nav_active == 'claims' else 'text-muted hover:text-ink' }}"
          {% if nav_active == "claims" %}aria-current="page"{% endif %}>
-        <span class="hidden sm:inline">{{ t("nav.claims") }}</span><span class="sm:hidden">{{ t("nav.claims_short") }}</span>
+        <span class="hidden xl:inline">{{ t("nav.claims") }}</span><span class="xl:hidden">{{ t("nav.claims_short") }}</span>
       </a>
-      <a href="/trends" class="flex items-center px-3 font-medium no-underline {{ 'nav-active' if nav_active == 'trends' else 'text-muted hover:text-ink' }}"
+      <a href="/trends" class="flex items-center justify-center px-3 font-medium no-underline {{ 'nav-active' if nav_active == 'trends' else 'text-muted hover:text-ink' }}"
          {% if nav_active == "trends" %}aria-current="page"{% endif %}>
-        <span class="hidden sm:inline">{{ t("nav.trends") }}</span><span class="sm:hidden">{{ t("nav.trends_short") }}</span>
+        <span class="hidden xl:inline">{{ t("nav.trends") }}</span><span class="xl:hidden">{{ t("nav.trends_short") }}</span>
       </a>
     </nav>
     {% include "components/theme_toggle.html" %}
     {% if nav_active == "map" %}
-    <button type="button" x-data="alertPill" class="hidden h-7 items-center gap-2 rounded-full border border-line2 bg-panel2 px-3 text-sm font-medium hover:border-warn lg:flex"
+    <button type="button" x-data="alertPill" class="hidden h-7 items-center gap-2 rounded-full border border-line2 bg-panel2 px-3 text-sm font-medium hover:border-warn desk:flex"
             aria-controls="live-alert-panel" x-on:click="toggle()" x-bind:aria-expanded="expanded"
             x-bind:aria-label="expanded ? '{{ t('alerts.hide_panel') }}' : '{{ t('alerts.show_panel') }}'">
       <span class="h-[7px] w-[7px] rounded-full bg-warn" aria-hidden="true"></span>
       <span x-text="label">{{ t("alerts.pill", n=0) }}</span>
     </button>
     {% else %}
-    <div x-data="alertPill" class="hidden h-7 items-center gap-2 rounded-full border border-line2 bg-panel2 px-3 text-sm font-medium sm:flex">
+    <div x-data="alertPill" class="hidden h-7 items-center gap-2 rounded-full border border-line2 bg-panel2 px-3 text-sm font-medium md:flex">
       <span class="h-[7px] w-[7px] rounded-full bg-warn" aria-hidden="true"></span>
       <span x-text="label">{{ t("alerts.pill", n=0) }}</span>
     </div>

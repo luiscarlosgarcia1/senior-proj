@@ -3,6 +3,7 @@
 {# The front door: static words, no data and no map code, so it opens at once, even before the database is built. #}
 {% block page %}
 {% include "components/header.html" %}
+<div class="safe-x">
 <main class="mx-auto max-w-[1100px] px-4 pb-14 pt-10 lg:px-8 lg:pt-16" id="landing">
 
   <section aria-labelledby="landing-title">
@@ -50,6 +51,7 @@
   </section>
 
 </main>
+</div>
 {% endblock %}
 {% block scripts %}
 <script type="module" src="{{ asset_url('js/pages/landing.js') }}"></script>

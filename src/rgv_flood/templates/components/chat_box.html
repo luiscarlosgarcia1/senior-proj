@@ -1,5 +1,5 @@
 {# The data assistant: a button at the bottom right that opens a chat panel. Answers are shown as text only. #}
-<div x-data="chatBox" data-chat class="pointer-events-none fixed bottom-20 right-4 z-[1500] flex flex-col items-end gap-2 lg:bottom-4">
+<div x-data="chatBox" data-chat class="pointer-events-none fixed bottom-20 right-4 z-[1500] flex flex-col items-end gap-2 desk:bottom-4">
   <section id="chat-panel" data-chat-panel x-show="open" x-cloak role="dialog" aria-label="{{ t('chat.title') }}"
            class="pointer-events-auto flex h-[min(520px,calc(100vh-8rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-line bg-panel shadow-2">
     <header class="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
