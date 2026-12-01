@@ -4,20 +4,24 @@ and water in the news ("/news").
 Templates hold structure only; every piece of data on a page comes from the
 JSON API, fetched by the page's scripts. Pages are revalidated on every load
 (`no-cache`); the assets they reference are versioned and cached for a year.
+Scripts import each other by plain relative path, so each page carries an import
+map that sends those paths to the versioned URLs, and preloads them.
 """
 
 from __future__ import annotations
 
 import base64
 import hashlib
+import json
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, Request
 from fastapi.templating import Jinja2Templates
 
 from rgv_flood import data_access
-from rgv_flood.assets import asset_url
+from rgv_flood.assets import asset_url, module_graph
 from rgv_flood.counties import COUNTIES, SHORT_NAMES
 from rgv_flood.db import Db
 from rgv_flood.i18n import load_catalog, t
@@ -35,8 +39,22 @@ THEME_BOOTSTRAP = (
 )
 
 
+# Each page's own entry module is js/pages/<name>.js.
+PAGE_NAMES = ("landing", "map", "claims", "trends", "news")
+
+
+@lru_cache
+def page_modules(page: str) -> tuple[str, tuple[str, ...]]:
+    """(the page's import map, the versioned URLs of every module it runs)."""
+    graph = module_graph(("js/store.js", f"js/pages/{page}.js"))
+    imports = {f"/static/{path}": asset_url(path) for path in graph}
+    return json.dumps({"imports": imports}, separators=(",", ":")), tuple(imports.values())
+
+
 def inline_script_hashes() -> list[str]:
-    return ["sha256-" + base64.b64encode(hashlib.sha256(THEME_BOOTSTRAP.encode()).digest()).decode()]
+    """The inline scripts the content-security policy allows: the theme bootstrap and each page's import map."""
+    scripts = [THEME_BOOTSTRAP, *(page_modules(page)[0] for page in PAGE_NAMES)]
+    return ["sha256-" + base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() for s in scripts]
 
 
 def _built_label(db) -> str | None:
@@ -48,9 +66,12 @@ def _built_label(db) -> str | None:
 
 
 def _render(request: Request, template: str, db, nav_active: str, **context):
+    import_map, preload = page_modules(template.removesuffix(".html"))
     response = templates.TemplateResponse(request, template, {
         "nav_active": nav_active,
         "theme_bootstrap": THEME_BOOTSTRAP,
+        "import_map": import_map,
+        "preload_modules": preload,
         "catalog": load_catalog(),
         "data_ready": db.exists,
         "chat_enabled": request.app.state.chat is not None,

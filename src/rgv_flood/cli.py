@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from pathlib import Path
 
 import uvicorn
 
@@ -22,7 +23,11 @@ def dev() -> None:
     vendor.fetch_all()
     watcher = subprocess.Popen(assets.tailwind_command(minify=False, watch=True))
     try:
-        uvicorn.run(APP, factory=True, reload=True, port=int(os.environ.get("PORT", "8000")))
+        uvicorn.run(
+            APP, factory=True, port=int(os.environ.get("PORT", "8000")),
+            # Script addresses are worked out once per process, so a script edit restarts it too.
+            reload=True, reload_dirs=[str(Path(__file__).parent)], reload_includes=["*.py", "*.js", "*.mjs", "*.html"],
+        )
     finally:
         watcher.terminate()
 

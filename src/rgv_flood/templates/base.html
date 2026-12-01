@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{% block title %}{{ t("app.title") }}{% endblock %}</title>
   <script>{{ theme_bootstrap | safe }}</script>
-  <link rel="preload" href="/static/fonts/public-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script type="importmap">{{ import_map | safe }}</script>
+  {% for url in preload_modules %}<link rel="modulepreload" href="{{ url }}">
+  {% endfor %}<link rel="preload" href="{{ asset_url('fonts/public-sans-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="icon" type="image/svg+xml" href="{{ asset_url('favicon.svg') }}">
   <link rel="stylesheet" href="{{ asset_url('css/site.css') }}">
   {% block head %}{% endblock %}
