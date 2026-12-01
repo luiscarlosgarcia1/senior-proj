@@ -66,6 +66,8 @@
   "mobile.layers": "Layers",
   "mobile.events": "Events",
   "mobile.claims": "Claims",
+  "mobile.filters": "Filters",
+  "mobile.show_map": "Show map",
   "layers.title": "Layers",
   "layers.active": "active",
   "layers.source": "About this layer's source",

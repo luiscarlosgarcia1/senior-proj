@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% block body_class %}h-screen overflow-hidden{% endblock %}
+{# dvh is the screen a phone shows right now; 100vh also counts what its toolbars cover #}
+{% block body_class %}h-dvh overflow-hidden{% endblock %}
 {% block title %}{{ t("app.map_title") }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ asset_url('vendor/maplibre/maplibre-gl.css') }}">{% endblock %}
 {% block page %}
@@ -10,9 +11,19 @@
     <aside class="flex min-h-0 w-full shrink-0 flex-col border-r border-line bg-panel lg:w-72" x-data="layerPanel" data-view="layers"
            x-bind:data-active="$store.app.view === 'layers'">
       {% include "components/layer_panel.html" %}
+      <div class="border-t border-line p-3 lg:hidden" x-data="bottomNav">
+        <button type="button" class="h-11 w-full rounded-lg border border-line2 bg-panel2 font-medium" data-view="map" data-close-filters
+                x-on:click="show()">{{ t("mobile.show_map") }}</button>
+      </div>
     </aside>
     <main class="relative min-w-0 flex-1" data-view="map" data-active="true" x-data x-bind:data-active="$store.app.view === 'map'">
       <h1 class="sr-only">{{ t("nav.map") }}</h1>
+      <div class="absolute right-2.5 top-2.5 z-10 lg:hidden" x-data="bottomNav">
+        <button type="button" class="flex h-11 items-center gap-2 rounded-lg border border-line2 bg-panel px-4 font-medium shadow-2"
+                data-view="layers" data-open-filters x-on:click="show()">
+          <span aria-hidden="true">☰</span>{{ t("mobile.filters") }}
+        </button>
+      </div>
       {# MapLibre's own stylesheet makes its container position: relative, so the
          container fills an absolutely positioned wrapper instead of being one. #}
       <div class="absolute inset-0">
