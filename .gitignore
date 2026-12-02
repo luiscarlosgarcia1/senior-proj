@@ -23,7 +23,12 @@ data/ml/
 .idea/
 .vscode/
 
-docs/
+docs/*
+!docs/adr/
+!docs/pages.md
+!docs/chat.md
+!docs/reference.md
+!docs/hcdd1-data.md
 
 # Front-end build output and fetched third-party files (scripts/vendor.py,
 # the Tailwind build). Recreated by `uv run dev` / `uv run serve`.
