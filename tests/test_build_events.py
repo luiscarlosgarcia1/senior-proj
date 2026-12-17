@@ -6,6 +6,7 @@ from contextlib import closing
 
 import build_events
 import noaa
+import pytest
 from shapely.geometry import shape
 from test_noaa import storm_row, write_station_file, write_storm_file
 
@@ -62,6 +63,59 @@ def test_flood_events_are_newest_first_across_counties(tmp_path):
         ("noaa-storm-events-2", "cameron", "2020-03-03"),
         ("noaa-storm-events-1", "hidalgo", "2018-06-21"),
     ]
+
+
+PRIMERA = {
+    "id": "noaa-storm-events-1", "county": "hidalgo", "type": "Flash flood", "precision": "exact",
+    "location": "1 mi SW of PRIMERA, Hidalgo County, Texas", "narrative": "Flooding in east Harlingen.",
+    "summary": "NOAA Storm Events flash flood record 1 mi SW of PRIMERA. Flooding in east Harlingen.",
+    "source_lon": -98.2, "source_lat": 26.2, "lon": -98.2, "lat": 26.2, "geometry_note": None,
+}
+
+
+def test_a_relabeled_event_keeps_its_point_and_says_why_the_label_changed():
+    why = "NOAA's reference point for PRIMERA is about 5 miles from the town"
+
+    event = build_events._corrected(PRIMERA, {"action": "relabel", "place": "Harlingen", "why": why})
+
+    assert event["location"] == "near Harlingen, Hidalgo County, Texas"
+    assert (event["lon"], event["lat"], event["source_lon"]) == (-98.2, 26.2, -98.2)  # the dot is NOAA's, and stays
+    assert event["summary"].startswith("NOAA Storm Events flash flood record near Harlingen")
+    assert "1 mi SW of PRIMERA" in event["summary"] and why in event["summary"]  # NOAA's own label is not hidden
+    assert event["summary"].endswith("Flooding in east Harlingen.")
+
+
+def test_an_unmapped_event_is_listed_with_the_reason_it_is_not_on_the_map():
+    why = "NOAA's point is about 6 miles from the town it names"
+
+    event = build_events._corrected(PRIMERA, {"action": "unmap", "place": "", "why": why})
+
+    assert (event["lon"], event["lat"]) == (None, None)
+    assert event["source_lon"] == -98.2  # what NOAA published is kept
+    assert why in event["geometry_note"] and "not mapped" in event["geometry_note"]
+    assert "Not shown on the map" in event["summary"] and why in event["summary"]
+    assert event["location"] == PRIMERA["location"]
+
+
+def test_the_corrections_file_changes_only_the_events_it_names(tmp_path):
+    seed, raw = tmp_path / "seed", tmp_path / "raw"
+    _write_boundary(seed, "hidalgo", HIDALGO_BOX)
+    write_storm_file(raw, [storm_row(EVENT_ID="1"), storm_row(EVENT_ID="2", BEGIN_LOCATION="Edinburg")])
+    (seed / build_events.CORRECTIONS_FILE).write_text(
+        "event_id,action,place,why\n"
+        'noaa-storm-events-2,relabel,Mission,"the reference point is misplaced"\n'
+        "noaa-storm-events-not-in-the-data,unmap,,gone from NOAA's files\n", encoding="utf-8")
+
+    events = {e["id"]: e for e in build_events.flood_events(["hidalgo"], raw, seed)}
+
+    assert events["noaa-storm-events-2"]["location"] == "near Mission, Hidalgo County, Texas"
+    assert events["noaa-storm-events-1"]["location"] == "McAllen, Hidalgo County, Texas"
+    assert events["noaa-storm-events-1"]["geometry_note"] is None
+
+
+def test_a_correction_with_an_unknown_action_is_an_error():
+    with pytest.raises(ValueError, match="relocate"):
+        build_events._corrected(PRIMERA, {"action": "relocate", "place": "", "why": ""})
 
 
 def test_flood_reports_come_from_each_countys_seed_file(tmp_path):

@@ -81,3 +81,12 @@ name, so the chatbot can find a town typed without its accent or by a local name
 with an error. Census names carry no accents ("Penitas"), and the chatbot ignores
 accents when matching, so "Peñitas" already finds it; only add names that differ in
 more than accents. The file starts with no aliases.
+
+## Corrections to NOAA flood events
+
+`noaa-event-corrections.csv`: a handful of Storm Events rows whose place name or coordinate disagrees with what the
+report is about. NOAA names a spot by a reference town plus a distance and direction ("1 mi SW of PRIMERA"), and the
+reference point for a few towns is miles from the town itself. Each row names an event and what to do:
+`relabel` keeps NOAA's dot and names the town it is by, `unmap` lists the event without a dot. Either way the event's
+summary says what changed and why, and NOAA's own label is kept. They were found by comparing every event's reference
+point with the Census location of the town it names; the build applies them in `pipeline/build_events.py`.

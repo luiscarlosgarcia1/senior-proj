@@ -22,6 +22,7 @@ Safe to re-run (replaces only its own tables).
 
 from __future__ import annotations
 
+import csv
 from pathlib import Path
 
 import noaa
@@ -63,10 +64,47 @@ def _plot(event: dict, boundary) -> dict:
     return {**event, "lon": lon, "lat": lat, "geometry_note": note}
 
 
+CORRECTIONS_FILE = "noaa-event-corrections.csv"
+
+
+def _corrections(seed_dir: Path) -> dict[str, dict]:
+    """The hand-checked fixes to single events, by event id (data/seed/noaa-event-corrections.csv)."""
+    path = seed_dir / CORRECTIONS_FILE
+    if not path.exists():
+        return {}
+    with path.open(newline="", encoding="utf-8") as handle:
+        return {row["event_id"]: row for row in csv.DictReader(handle)}
+
+
+def _corrected(event: dict, correction: dict) -> dict:
+    """An event after a hand-checked fix, which always says why in the event's own summary.
+    `relabel`: NOAA measures its place name from a reference point that is itself misplaced, so the label
+    puts the dot miles from the town it names. The dot (NOAA's own coordinate) stays; the label becomes the
+    town the dot is by, and NOAA's wording is kept in the summary.
+    `unmap`: NOAA's coordinate is miles from the place the report is about, so the event is listed, not mapped."""
+    action, why, place = correction["action"], correction["why"], correction["place"]
+    if action == "relabel":
+        kind = event["type"].lower()
+        said = event["location"].split(", ")[0]
+        summary = f'NOAA Storm Events {kind} record near {place} (NOAA labels it "{said}"; {why}).'
+        if event["narrative"]:
+            summary += f" {event['narrative']}"
+        return {**event, "location": f"near {place}, {event['location'].split(', ', 1)[1]}", "summary": summary}
+    if action == "unmap":
+        note = f"{why}, so this event is listed but not mapped."
+        return {**event, "lon": None, "lat": None, "geometry_note": note,
+                "summary": f"{event['summary']} (Not shown on the map: {why}.)"}
+    raise ValueError(f"{CORRECTIONS_FILE}: unknown action {action!r} for {event['id']} (use relabel or unmap)")
+
+
 def flood_events(counties: list[str], raw_dir: Path, seed_dir: Path) -> list[dict]:
     """`flood_events` rows, newest first."""
     boundaries = {slug: shape(county_boundary(slug, seed_dir)) for slug in counties}
-    events = [_plot(event, boundaries[event["county"]]) for event in noaa.storm_events(counties, raw_dir)]
+    corrections = _corrections(seed_dir)
+    events = [
+        _corrected(plotted, corrections[plotted["id"]]) if plotted["id"] in corrections else plotted
+        for plotted in (_plot(event, boundaries[event["county"]]) for event in noaa.storm_events(counties, raw_dir))
+    ]
     events.sort(key=lambda e: (e["date"], e["id"]), reverse=True)
     return events
 
