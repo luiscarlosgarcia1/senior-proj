@@ -8,7 +8,7 @@ import pytest
 
 STORM_HEADER = (
     "STATE,CZ_NAME,EVENT_TYPE,BEGIN_LAT,BEGIN_LON,BEGIN_DATE_TIME,BEGIN_YEARMONTH,BEGIN_DAY,"
-    "END_DATE_TIME,END_YEARMONTH,END_DAY,EVENT_ID,BEGIN_LOCATION,EVENT_NARRATIVE,EPISODE_NARRATIVE"
+    "END_DATE_TIME,END_YEARMONTH,END_DAY,EVENT_ID,BEGIN_LOCATION,BEGIN_RANGE,BEGIN_AZIMUTH,EVENT_NARRATIVE,EPISODE_NARRATIVE"
 )
 
 
@@ -18,6 +18,7 @@ def storm_row(**overrides: str) -> str:
         "BEGIN_LAT": "26.2", "BEGIN_LON": "-98.2", "BEGIN_DATE_TIME": "21-JUN-18 17:00:00",
         "BEGIN_YEARMONTH": "201806", "BEGIN_DAY": "21", "END_DATE_TIME": "22-JUN-18 03:00:00",
         "END_YEARMONTH": "201806", "END_DAY": "22", "EVENT_ID": "1", "BEGIN_LOCATION": "McAllen",
+        "BEGIN_RANGE": "0", "BEGIN_AZIMUTH": "",
         "EVENT_NARRATIVE": 'Streets "flooded", with water in homes.', "EPISODE_NARRATIVE": "",
     } | overrides
     return ",".join('"' + value.replace('"', '""') + '"' for value in row.values())
@@ -86,6 +87,25 @@ def test_storm_event_row_keeps_what_noaa_published(tmp_path):
         "source_lon": -98.2,
         "source_lat": 26.2,
     }
+
+
+@pytest.mark.parametrize("distance, direction, label", [
+    ("2.39", "SW", "2.4 mi SW of COMBES"),  # NOAA's own words: the point is 2.4 miles from the town it names
+    ("0.99", "SW", "1 mi SW of COMBES"),
+    ("12", "NNE", "12 mi NNE of COMBES"),
+    ("0.3", "N", "COMBES"),  # on top of the town, near enough to say so
+    ("0", "", "COMBES"),
+    ("5", "", "COMBES"),  # a distance with no direction says nothing
+    ("far", "SW", "COMBES"),
+])
+def test_a_place_keeps_the_distance_and_direction_noaa_gave_from_it(tmp_path, distance, direction, label):
+    write_storm_file(tmp_path, [storm_row(BEGIN_LOCATION="COMBES", BEGIN_RANGE=distance, BEGIN_AZIMUTH=direction, EVENT_NARRATIVE="")])
+
+    (event,) = noaa.storm_events(["hidalgo"], tmp_path)
+
+    assert event["location"] == f"{label}, Hidalgo County, Texas"
+    near = "near COMBES" if label == "COMBES" else label
+    assert event["summary"] == f"NOAA Storm Events flash flood record {near}."
 
 
 def test_storm_event_without_a_usable_point_is_located_by_county(tmp_path):

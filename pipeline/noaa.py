@@ -131,6 +131,26 @@ def _coordinate(text: str) -> float | None:
     return value if math.isfinite(value) and value != 0 else None
 
 
+AT_THE_PLACE_MILES = 0.5  # nearer than this, "near the place" says enough
+COMPASS_POINTS = frozenset(
+    ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
+)
+
+
+def _place_and_distance(place: str, distance: str, direction: str) -> str:
+    """NOAA names a spot by the nearest reference town, a distance and a compass direction from it ("2.39", "SW",
+    "COMBES"), and the coordinate is that spot, not the town. Leaving the distance out would put the label miles
+    from the dot, so it stays: "2.4 mi SW of COMBES". Without a usable distance and direction it is the place."""
+    try:
+        miles = float(distance)
+    except ValueError:
+        return place
+    direction = direction.strip().upper()
+    if not place or not math.isfinite(miles) or miles < AT_THE_PLACE_MILES or direction not in COMPASS_POINTS:
+        return place
+    return f"{round(miles, 1):g} mi {direction} of {place}"
+
+
 def _storm_event(row: dict[str, str], file_name: str, slug: str) -> dict | None:
     """One Storm Events detail row as a `flood_events` row, except for the
     plotted lon/lat and geometry_note, which `build_events.py` decides."""
@@ -144,8 +164,9 @@ def _storm_event(row: dict[str, str], file_name: str, slug: str) -> dict | None:
     latitude, longitude = _coordinate(row["BEGIN_LAT"]), _coordinate(row["BEGIN_LON"])
     has_point = latitude is not None and longitude is not None
     place = row["BEGIN_LOCATION"].strip()
+    placed = _place_and_distance(place, row["BEGIN_RANGE"].strip(), row["BEGIN_AZIMUTH"])
     narrative = row["EVENT_NARRATIVE"].strip()
-    where = f" near {place}" if place else f" in {county} County"
+    where = f" {placed}" if placed != place else f" near {place}" if place else f" in {county} County"
     summary = f"NOAA Storm Events {event_type.lower()} record{where}."
     year = STORM_FILE.match(file_name).group(1)
     return {
@@ -154,7 +175,7 @@ def _storm_event(row: dict[str, str], file_name: str, slug: str) -> dict | None:
         "date": date,
         "date_end": _event_date(row["END_DATE_TIME"], row["END_YEARMONTH"], row["END_DAY"]),
         "type": event_type.capitalize(),  # NOAA's own event type: "Flash Flood" -> "Flash flood"
-        "location": f"{place}, {county} County, Texas" if place else f"{county} County, Texas",
+        "location": f"{placed}, {county} County, Texas" if place else f"{county} County, Texas",
         "precision": "exact" if has_point else "county",
         "summary": f"{summary} {narrative}" if narrative else summary,
         "narrative": narrative
